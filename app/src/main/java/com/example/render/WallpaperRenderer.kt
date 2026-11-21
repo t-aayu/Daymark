@@ -1,0 +1,480 @@
+package com.example.render
+
+import android.app.WallpaperManager
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.Typeface
+import android.os.Build
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import androidx.core.content.res.ResourcesCompat
+import com.example.data.WallpaperRepository
+import com.example.model.BackdropPreset
+import com.example.model.DesignStyle
+import com.example.model.EpochDayUtil
+import com.example.model.TextAlignOption
+import com.example.model.WallpaperConfig
+import com.example.model.WallpaperTarget
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * Shared normalized proportion constants so the interactive Compose preview canvas
+ * and the exported Bitmap rendered for WallpaperManager match 1:1.
+ */
+object WallpaperDesignMetrics {
+    const val COUNT_FONT_WIDTH_RATIO = 0.145f
+    const val EVENT_FONT_WIDTH_RATIO = 0.056f
+    const val SUBTITLE_FONT_WIDTH_RATIO = 0.032f
+    const val MAX_TEXT_WIDTH_FRACTION = 0.84f
+}
+
+object WallpaperRenderer {
+
+    suspend fun applyWallpaper(
+        context: Context,
+        config: WallpaperConfig
+    ): Result<Long> = withContext(Dispatchers.Default) {
+        runCatching {
+            val bitmap = renderWallpaperBitmap(context, config)
+            try {
+                val manager = WallpaperManager.getInstance(context)
+                val flags = when (config.wallpaperTarget) {
+                    WallpaperTarget.HOME -> WallpaperManager.FLAG_SYSTEM
+                    WallpaperTarget.LOCK -> WallpaperManager.FLAG_LOCK
+                    WallpaperTarget.BOTH -> WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK
+                }
+                manager.setBitmap(bitmap, null, true, flags)
+            } finally {
+                if (!bitmap.isRecycled) {
+                    bitmap.recycle()
+                }
+            }
+            val now = System.currentTimeMillis()
+            val today = EpochDayUtil.todayEpochDay()
+            WallpaperRepository(context.applicationContext).markWallpaperApplied(now, today)
+            now
+        }
+    }
+
+    fun renderWallpaperBitmap(
+        context: Context,
+        config: WallpaperConfig
+    ): Bitmap {
+        val metrics = context.resources.displayMetrics
+        val rawW = min(metrics.widthPixels, metrics.heightPixels).coerceAtLeast(1080)
+        val rawH = max(metrics.widthPixels, metrics.heightPixels).coerceAtLeast(1920)
+        val aspect = rawH.toFloat() / rawW.toFloat()
+        val width = rawW.coerceIn(1080, 1440)
+        val height = (width * aspect).roundToInt().coerceIn(1920, 3200)
+
+        val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(output)
+
+        // 1. Background image (center-crop)
+        val bgBitmap = decodeBackgroundBitmap(context, config, width, height)
+        if (bgBitmap != null) {
+            drawCenterCropped(canvas, bgBitmap, width.toFloat(), height.toFloat())
+            bgBitmap.recycle()
+        } else {
+            val fallbackPaint = Paint().apply {
+                shader = LinearGradient(
+                    0f, 0f, 0f, height.toFloat(),
+                    intArrayOf(Color.parseColor("#111629"), Color.parseColor("#1D2338"), Color.parseColor("#2E2326")),
+                    null,
+                    Shader.TileMode.CLAMP
+                )
+            }
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fallbackPaint)
+        }
+
+        // 2. Scrim dimming + subtle atmospheric vignette
+        if (config.scrimAlpha > 0.005f) {
+            val scrimPaint = Paint().apply {
+                color = Color.argb((config.scrimAlpha.coerceIn(0f, 0.85f) * 255).roundToInt(), 8, 10, 16)
+            }
+            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), scrimPaint)
+        }
+        val subtleVignette = Paint().apply {
+            shader = LinearGradient(
+                0f, 0f, 0f, height.toFloat(),
+                intArrayOf(
+                    Color.argb(65, 6, 8, 14),
+                    Color.TRANSPARENT,
+                    Color.TRANSPARENT,
+                    Color.argb(95, 6, 8, 14)
+                ),
+                floatArrayOf(0f, 0.25f, 0.72f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), subtleVignette)
+
+        // 3. Load bundled Google Font Typeface
+        val typeface = runCatching {
+            ResourcesCompat.getFont(context, config.font.fontResId)
+        }.getOrNull() ?: Typeface.DEFAULT_BOLD
+
+        val computed = EpochDayUtil.compute(config)
+        val textColor = config.textColorArgb.toInt()
+        val accentColor = config.accentColorArgb.toInt()
+
+        // 4. Draw Count Element at normalized coordinates
+        drawCountElement(
+            canvas = canvas,
+            canvasWidth = width.toFloat(),
+            canvasHeight = height.toFloat(),
+            text = computed.primaryCountText,
+            config = config,
+            typeface = typeface,
+            textColor = textColor,
+            accentColor = accentColor
+        )
+
+        // 5. Draw Event Element (+ optional subtitle & progress bar) at normalized coordinates
+        drawEventElement(
+            canvas = canvas,
+            canvasWidth = width.toFloat(),
+            canvasHeight = height.toFloat(),
+            eventText = computed.eventLineText,
+            subtitleText = if (config.showDateSubtitle) computed.dateSubtitleText else null,
+            showProgress = config.showProgressBar || config.designStyle == DesignStyle.PROGRESS_CARD,
+            progressFraction = computed.progressFraction,
+            config = config,
+            typeface = typeface,
+            textColor = textColor,
+            accentColor = accentColor
+        )
+
+        return output
+    }
+
+    private fun drawCountElement(
+        canvas: Canvas,
+        canvasWidth: Float,
+        canvasHeight: Float,
+        text: String,
+        config: WallpaperConfig,
+        typeface: Typeface,
+        textColor: Int,
+        accentColor: Int
+    ) {
+        val transform = config.countTransform.clamped()
+        val cx = transform.xFraction * canvasWidth
+        val cy = transform.yFraction * canvasHeight
+        val baseSize = canvasWidth * WallpaperDesignMetrics.COUNT_FONT_WIDTH_RATIO * config.font.countScaleMultiplier
+
+        val textPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = textColor
+            textSize = baseSize
+            this.typeface = typeface
+            letterSpacing = config.font.letterSpacingEm
+            if (config.hasDropShadow) {
+                setShadowLayer(baseSize * 0.14f, 0f, baseSize * 0.05f, Color.argb(155, 0, 0, 0))
+            }
+        }
+
+        val maxBoxWidth = (canvasWidth * WallpaperDesignMetrics.MAX_TEXT_WIDTH_FRACTION).roundToInt()
+        val measuredSingleLine = textPaint.measureText(text).roundToInt().coerceIn(1, maxBoxWidth)
+        val layout = buildStaticLayout(text, textPaint, measuredSingleLine, config.textAlign)
+        val contentW = layout.width.toFloat()
+        val contentH = layout.height.toFloat()
+
+        canvas.save()
+        canvas.translate(cx, cy)
+        canvas.rotate(transform.rotationDeg)
+        canvas.scale(transform.scale, transform.scale)
+
+        val padH = baseSize * 0.36f
+        val padV = baseSize * 0.20f
+        val rect = RectF(
+            -contentW / 2f - padH,
+            -contentH / 2f - padV,
+            contentW / 2f + padH,
+            contentH / 2f + padV
+        )
+
+        drawStyleBackdrop(
+            canvas = canvas,
+            rect = rect,
+            style = config.designStyle,
+            accentColor = accentColor,
+            cornerRadius = baseSize * 0.28f,
+            isCountBlock = true
+        )
+
+        canvas.save()
+        canvas.translate(-contentW / 2f, -contentH / 2f)
+        layout.draw(canvas)
+        canvas.restore()
+
+        if (config.designStyle == DesignStyle.EDITORIAL) {
+            val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = accentColor
+                strokeWidth = (canvasWidth * 0.004f).coerceAtLeast(3f)
+                strokeCap = Paint.Cap.ROUND
+            }
+            val barHalfW = (contentW * 0.28f).coerceAtLeast(baseSize * 0.35f)
+            val lineY = contentH / 2f + padV * 0.65f
+            canvas.drawLine(-barHalfW, lineY, barHalfW, lineY, linePaint)
+        }
+
+        canvas.restore()
+    }
+
+    private fun drawEventElement(
+        canvas: Canvas,
+        canvasWidth: Float,
+        canvasHeight: Float,
+        eventText: String,
+        subtitleText: String?,
+        showProgress: Boolean,
+        progressFraction: Float,
+        config: WallpaperConfig,
+        typeface: Typeface,
+        textColor: Int,
+        accentColor: Int
+    ) {
+        val transform = config.eventTransform.clamped()
+        val cx = transform.xFraction * canvasWidth
+        val cy = transform.yFraction * canvasHeight
+        val baseSize = canvasWidth * WallpaperDesignMetrics.EVENT_FONT_WIDTH_RATIO
+        val subSize = canvasWidth * WallpaperDesignMetrics.SUBTITLE_FONT_WIDTH_RATIO
+
+        val eventPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = textColor
+            textSize = baseSize
+            this.typeface = typeface
+            letterSpacing = if (config.isUppercase) 0.12f else 0.02f
+            if (config.hasDropShadow) {
+                setShadowLayer(baseSize * 0.18f, 0f, baseSize * 0.06f, Color.argb(150, 0, 0, 0))
+            }
+        }
+
+        val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.argb(
+                205,
+                Color.red(textColor),
+                Color.green(textColor),
+                Color.blue(textColor)
+            )
+            textSize = subSize
+            this.typeface = Typeface.create(typeface, Typeface.NORMAL)
+            letterSpacing = 0.08f
+            if (config.hasDropShadow) {
+                setShadowLayer(subSize * 0.16f, 0f, subSize * 0.06f, Color.argb(140, 0, 0, 0))
+            }
+        }
+
+        val maxBoxWidth = (canvasWidth * WallpaperDesignMetrics.MAX_TEXT_WIDTH_FRACTION).roundToInt()
+        val desiredEventW = eventPaint.measureText(eventText).roundToInt().coerceIn(1, maxBoxWidth)
+        val desiredSubW = subtitleText?.let { subPaint.measureText(it).roundToInt().coerceIn(1, maxBoxWidth) } ?: 0
+        val minProgressW = if (showProgress) (canvasWidth * 0.44f).roundToInt() else 0
+        val blockW = max(max(desiredEventW, desiredSubW), minProgressW).coerceAtMost(maxBoxWidth)
+
+        val eventLayout = buildStaticLayout(eventText, eventPaint, blockW, config.textAlign)
+        val subLayout = subtitleText?.let { buildStaticLayout(it, subPaint, blockW, config.textAlign) }
+
+        val gapAfterEvent = if (subLayout != null) baseSize * 0.26f else 0f
+        val progressBarHeight = if (showProgress) (canvasWidth * 0.011f).coerceAtLeast(8f) else 0f
+        val gapBeforeProgress = if (showProgress) baseSize * 0.36f else 0f
+
+        val totalH = eventLayout.height +
+            gapAfterEvent + (subLayout?.height ?: 0) +
+            gapBeforeProgress + progressBarHeight
+
+        canvas.save()
+        canvas.translate(cx, cy)
+        canvas.rotate(transform.rotationDeg)
+        canvas.scale(transform.scale, transform.scale)
+
+        val padH = baseSize * 0.65f
+        val padV = baseSize * 0.40f
+        val rect = RectF(
+            -blockW / 2f - padH,
+            -totalH / 2f - padV,
+            blockW / 2f + padH,
+            totalH / 2f + padV
+        )
+
+        drawStyleBackdrop(
+            canvas = canvas,
+            rect = rect,
+            style = config.designStyle,
+            accentColor = accentColor,
+            cornerRadius = baseSize * 0.55f,
+            isCountBlock = false
+        )
+
+        var cursorY = -totalH / 2f
+        canvas.save()
+        canvas.translate(-blockW / 2f, cursorY)
+        eventLayout.draw(canvas)
+        canvas.restore()
+        cursorY += eventLayout.height
+
+        if (subLayout != null) {
+            cursorY += gapAfterEvent
+            canvas.save()
+            canvas.translate(-blockW / 2f, cursorY)
+            subLayout.draw(canvas)
+            canvas.restore()
+            cursorY += subLayout.height
+        }
+
+        if (showProgress) {
+            cursorY += gapBeforeProgress
+            val trackRect = RectF(-blockW / 2f, cursorY, blockW / 2f, cursorY + progressBarHeight)
+            val radius = progressBarHeight / 2f
+            val trackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.argb(72, 255, 255, 255)
+            }
+            canvas.drawRoundRect(trackRect, radius, radius, trackPaint)
+
+            val fillW = (blockW * progressFraction.coerceIn(0.04f, 1f))
+            val fillRect = RectF(-blockW / 2f, cursorY, -blockW / 2f + fillW, cursorY + progressBarHeight)
+            val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = accentColor
+            }
+            canvas.drawRoundRect(fillRect, radius, radius, fillPaint)
+        }
+
+        canvas.restore()
+    }
+
+    private fun drawStyleBackdrop(
+        canvas: Canvas,
+        rect: RectF,
+        style: DesignStyle,
+        accentColor: Int,
+        cornerRadius: Float,
+        isCountBlock: Boolean
+    ) {
+        when (style) {
+            DesignStyle.MINIMAL -> Unit
+
+            DesignStyle.GLASS_PILL, DesignStyle.PROGRESS_CARD -> {
+                val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb(115, 16, 18, 28)
+                }
+                val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    this.style = Paint.Style.STROKE
+                    strokeWidth = 2.5f
+                    color = Color.argb(90, 255, 255, 255)
+                }
+                canvas.drawRoundRect(rect, cornerRadius, cornerRadius, fillPaint)
+                canvas.drawRoundRect(rect, cornerRadius, cornerRadius, borderPaint)
+            }
+
+            DesignStyle.EDITORIAL -> {
+                val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    this.style = Paint.Style.STROKE
+                    strokeWidth = 2.2f
+                    color = Color.argb(125, 246, 244, 238)
+                }
+                val subtleFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb(50, 12, 14, 20)
+                }
+                canvas.drawRoundRect(rect, 8f, 8f, subtleFill)
+                canvas.drawRoundRect(rect, 8f, 8f, borderPaint)
+            }
+
+            DesignStyle.BOLD_POSTER -> {
+                val plaqueFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb(220, 14, 16, 24)
+                }
+                canvas.drawRoundRect(rect, cornerRadius * 0.45f, cornerRadius * 0.45f, plaqueFill)
+                val accentEdge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = accentColor
+                }
+                val edgeWidth = if (isCountBlock) 10f else 7f
+                val barRect = RectF(
+                    rect.left,
+                    rect.top + cornerRadius * 0.25f,
+                    rect.left + edgeWidth,
+                    rect.bottom - cornerRadius * 0.25f
+                )
+                canvas.drawRoundRect(barRect, edgeWidth / 2f, edgeWidth / 2f, accentEdge)
+            }
+        }
+    }
+
+    private fun buildStaticLayout(
+        text: String,
+        paint: TextPaint,
+        width: Int,
+        align: TextAlignOption
+    ): StaticLayout {
+        val alignment = when (align) {
+            TextAlignOption.LEFT -> Layout.Alignment.ALIGN_NORMAL
+            TextAlignOption.CENTER -> Layout.Alignment.ALIGN_CENTER
+            TextAlignOption.RIGHT -> Layout.Alignment.ALIGN_OPPOSITE
+        }
+        return StaticLayout.Builder.obtain(text, 0, text.length, paint, width.coerceAtLeast(1))
+            .setAlignment(alignment)
+            .setIncludePad(false)
+            .setLineSpacing(0f, 1.08f)
+            .build()
+    }
+
+    private fun decodeBackgroundBitmap(
+        context: Context,
+        config: WallpaperConfig,
+        reqW: Int,
+        reqH: Int
+    ): Bitmap? {
+        if (config.backdropPreset == BackdropPreset.CUSTOM && !config.customPhotoPath.isNullOrBlank()) {
+            val file = File(config.customPhotoPath)
+            if (file.exists()) {
+                val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                BitmapFactory.decodeFile(file.absolutePath, opts)
+                val decodeOpts = BitmapFactory.Options().apply {
+                    inSampleSize = calculateInSampleSize(opts.outWidth, opts.outHeight, reqW, reqH)
+                }
+                return BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
+            }
+        }
+        val resId = config.backdropPreset.drawableResId ?: BackdropPreset.ALPINE_DUSK.drawableResId ?: return null
+        val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeResource(context.resources, resId, opts)
+        val decodeOpts = BitmapFactory.Options().apply {
+            inSampleSize = calculateInSampleSize(opts.outWidth, opts.outHeight, reqW, reqH)
+        }
+        return BitmapFactory.decodeResource(context.resources, resId, decodeOpts)
+    }
+
+    private fun calculateInSampleSize(srcW: Int, srcH: Int, reqW: Int, reqH: Int): Int {
+        var inSampleSize = 1
+        if (srcH > reqH || srcW > reqW) {
+            val halfH = srcH / 2
+            val halfW = srcW / 2
+            while ((halfH / inSampleSize) >= reqH && (halfW / inSampleSize) >= reqW) {
+                inSampleSize *= 2
+            }
+        }
+        return inSampleSize.coerceAtLeast(1)
+    }
+
+    private fun drawCenterCropped(canvas: Canvas, source: Bitmap, targetW: Float, targetH: Float) {
+        val scale = max(targetW / source.width.toFloat(), targetH / source.height.toFloat())
+        val scaledW = source.width * scale
+        val scaledH = source.height * scale
+        val left = (targetW - scaledW) / 2f
+        val top = (targetH - scaledH) / 2f
+        val destRect = RectF(left, top, left + scaledW, top + scaledH)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        canvas.drawBitmap(source, null, destRect, paint)
+    }
+}

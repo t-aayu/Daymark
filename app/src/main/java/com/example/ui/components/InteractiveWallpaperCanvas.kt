@@ -1,0 +1,905 @@
+package com.example.ui.components
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroidSize
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateRotation
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Pinch
+import androidx.compose.material.icons.rounded.RestartAlt
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import com.example.R
+import com.example.model.BackdropPreset
+import com.example.model.DesignStyle
+import com.example.model.EditableLayer
+import com.example.model.ElementTransform
+import com.example.model.EpochDayUtil
+import com.example.model.TextAlignOption
+import com.example.model.WallpaperConfig
+import com.example.render.WallpaperDesignMetrics
+import com.example.ui.theme.AmberGold
+import com.example.ui.theme.SpaceGroteskFamily
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+
+@Composable
+fun InteractiveWallpaperStage(
+    config: WallpaperConfig,
+    selectedLayer: EditableLayer,
+    isCleanPreview: Boolean,
+    showLockClockOverlay: Boolean,
+    isSnappedCenterX: Boolean,
+    isSnappedCenterY: Boolean,
+    onSelectLayer: (EditableLayer) -> Unit,
+    onGestureStart: (EditableLayer) -> Unit,
+    onTransformGesture: (EditableLayer, Float, Float, Float, Float) -> Unit,
+    onGestureEnd: () -> Unit,
+    onResetLayout: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        // Framed proportional phone wallpaper canvas
+        BoxWithConstraints(
+            modifier = Modifier
+                .weight(1f, fill = true)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.Center
+        ) {
+            val phoneAspect = 9f / 19.5f
+            val availableW = maxWidth
+            val availableH = maxHeight
+            val widthConstrained = availableW / availableH < phoneAspect
+
+            val frameModifier = if (widthConstrained) {
+                Modifier
+                    .fillMaxWidth()
+                    .aspectRatio(phoneAspect)
+            } else {
+                Modifier
+                    .fillMaxHeight()
+                    .aspectRatio(phoneAspect)
+            }
+
+            WallpaperCanvasFrame(
+                config = config,
+                selectedLayer = selectedLayer,
+                isCleanPreview = isCleanPreview,
+                showLockClockOverlay = showLockClockOverlay,
+                isSnappedCenterX = isSnappedCenterX,
+                isSnappedCenterY = isSnappedCenterY,
+                onGestureStart = onGestureStart,
+                onTransformGesture = onTransformGesture,
+                onGestureEnd = onGestureEnd,
+                modifier = frameModifier
+            )
+        }
+
+        AnimatedVisibility(
+            visible = !isCleanPreview,
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(top = 8.dp)
+            ) {
+                LayerControlRibbon(
+                    selectedLayer = selectedLayer,
+                    linkElements = config.linkElements,
+                    onSelectLayer = onSelectLayer,
+                    onResetLayout = onResetLayout
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Pinch,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.gesture_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LayerControlRibbon(
+    selectedLayer: EditableLayer,
+    linkElements: Boolean,
+    onSelectLayer: (EditableLayer) -> Unit,
+    onResetLayout: () -> Unit
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        LayerChip(
+            label = stringResource(R.string.layer_count),
+            selected = !linkElements && selectedLayer == EditableLayer.COUNT,
+            onClick = { onSelectLayer(EditableLayer.COUNT) },
+            testTag = "layer_chip_count"
+        )
+        LayerChip(
+            label = stringResource(R.string.layer_event),
+            selected = !linkElements && selectedLayer == EditableLayer.EVENT,
+            onClick = { onSelectLayer(EditableLayer.EVENT) },
+            testTag = "layer_chip_event"
+        )
+        LayerChip(
+            label = stringResource(R.string.layer_linked),
+            selected = linkElements,
+            leadingLink = true,
+            onClick = { onSelectLayer(EditableLayer.LINKED) },
+            testTag = "layer_chip_linked"
+        )
+        Surface(
+            onClick = onResetLayout,
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
+            modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .size(34.dp)
+                .testTag("reset_layout_quick_button")
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Rounded.RestartAlt,
+                    contentDescription = stringResource(R.string.cd_reset_layout),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(17.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LayerChip(
+    label: String,
+    selected: Boolean,
+    leadingLink: Boolean = false,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    val bg = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer
+    val border = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f)
+    val content = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(999.dp),
+        color = bg,
+        border = BorderStroke(1.dp, border),
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .height(34.dp)
+            .testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (leadingLink) {
+                Icon(
+                    imageVector = Icons.Rounded.Link,
+                    contentDescription = null,
+                    tint = content,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = content
+            )
+        }
+    }
+}
+
+@Composable
+private fun WallpaperCanvasFrame(
+    config: WallpaperConfig,
+    selectedLayer: EditableLayer,
+    isCleanPreview: Boolean,
+    showLockClockOverlay: Boolean,
+    isSnappedCenterX: Boolean,
+    isSnappedCenterY: Boolean,
+    onGestureStart: (EditableLayer) -> Unit,
+    onTransformGesture: (EditableLayer, Float, Float, Float, Float) -> Unit,
+    onGestureEnd: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val latestConfig by rememberUpdatedState(config)
+    val latestSelectedLayer by rememberUpdatedState(selectedLayer)
+    val latestOnStart by rememberUpdatedState(onGestureStart)
+    val latestOnTransform by rememberUpdatedState(onTransformGesture)
+    val latestOnEnd by rememberUpdatedState(onGestureEnd)
+    val haptic = LocalHapticFeedback.current
+
+    LaunchedEffect(isSnappedCenterX, isSnappedCenterY) {
+        if (isSnappedCenterX || isSnappedCenterY) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
+
+    val computed = remember(
+        config.eventTitle,
+        config.phrasePrefix,
+        config.countDirection,
+        config.countFromEpochDay,
+        config.targetEpochDay,
+        config.isUppercase
+    ) {
+        EpochDayUtil.compute(config)
+    }
+
+    val outerCorner = 28.dp
+    val innerCorner = 24.dp
+
+    Surface(
+        modifier = modifier.testTag("interactive_wallpaper_canvas"),
+        shape = RoundedCornerShape(outerCorner),
+        color = Color(0xFF0A0B0F),
+        border = BorderStroke(
+            width = 1.5.dp,
+            brush = Brush.verticalGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.24f),
+                    Color.White.copy(alpha = 0.08f)
+                )
+            )
+        ),
+        shadowElevation = 18.dp
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(4.dp)
+                .clip(RoundedCornerShape(innerCorner))
+                .pointerInput(Unit) {
+                    val touchSlop = viewConfiguration.touchSlop
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val w = size.width.toFloat().coerceAtLeast(1f)
+                        val h = size.height.toFloat().coerceAtLeast(1f)
+                        val cfg = latestConfig
+
+                        // Determine which layer the user grabbed (or linked block)
+                        val activeTarget: EditableLayer = if (cfg.linkElements) {
+                            EditableLayer.LINKED
+                        } else {
+                            val nx = down.position.x / w
+                            val ny = down.position.y / h
+                            val distCount = hypot(
+                                (nx - cfg.countTransform.xFraction).toDouble(),
+                                ((ny - cfg.countTransform.yFraction) * 1.4).toDouble()
+                            )
+                            val distEvent = hypot(
+                                (nx - cfg.eventTransform.xFraction).toDouble(),
+                                ((ny - cfg.eventTransform.yFraction) * 1.4).toDouble()
+                            )
+                            // If tapping reasonably near either element, activate the closer one;
+                            // otherwise keep current selection so 2-finger pinch anywhere works smoothly!
+                            if (minOf(distCount, distEvent) < 0.26) {
+                                if (distCount <= distEvent) EditableLayer.COUNT else EditableLayer.EVENT
+                            } else {
+                                if (latestSelectedLayer == EditableLayer.LINKED) EditableLayer.COUNT else latestSelectedLayer
+                            }
+                        }
+
+                        latestOnStart(activeTarget)
+
+                        var pastSlop = false
+                        var zoomAccum = 1f
+                        var rotationAccum = 0f
+                        var panAccum = Offset.Zero
+
+                        do {
+                            val event = awaitPointerEvent()
+                            val canceled = event.changes.any { it.isConsumed }
+                            if (!canceled) {
+                                val pointerCount = event.changes.count { it.pressed }
+                                val zoomChange = event.calculateZoom()
+                                val rotationChange = if (pointerCount >= 2) event.calculateRotation() else 0f
+                                val panChange = event.calculatePan()
+
+                                if (!pastSlop) {
+                                    zoomAccum *= zoomChange
+                                    rotationAccum += rotationChange
+                                    panAccum += panChange
+                                    val centroidSize = event.calculateCentroidSize(useCurrent = false)
+                                    val zoomMotion = abs(1f - zoomAccum) * centroidSize
+                                    val rotationMotion = abs(rotationAccum * Math.PI.toFloat() * centroidSize / 180f)
+                                    val panMotion = panAccum.getDistance()
+
+                                    if (zoomMotion > touchSlop ||
+                                        rotationMotion > touchSlop ||
+                                        panMotion > touchSlop ||
+                                        pointerCount >= 2
+                                    ) {
+                                        pastSlop = true
+                                    }
+                                }
+
+                                if (pastSlop) {
+                                    if (panChange != Offset.Zero || zoomChange != 1f || rotationChange != 0f) {
+                                        latestOnTransform(
+                                            activeTarget,
+                                            panChange.x / w,
+                                            panChange.y / h,
+                                            zoomChange,
+                                            rotationChange
+                                        )
+                                    }
+                                    event.changes.forEach { change ->
+                                        if (change.positionChanged()) {
+                                            change.consume()
+                                        }
+                                    }
+                                }
+                            }
+                        } while (event.changes.any { it.pressed })
+
+                        latestOnEnd()
+                    }
+                }
+        ) {
+            val canvasWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
+            val canvasHeightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
+            val density = LocalDensity.current
+
+            // 1. Background Wallpaper Image
+            WallpaperBackgroundLayer(config = config)
+
+            // 2. Scrim Dimming + Atmospheric Vignette (matches WallpaperRenderer 1:1)
+            if (config.scrimAlpha > 0.005f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color(0xFF080A10).copy(alpha = config.scrimAlpha))
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0f to Color(0xFF06080E).copy(alpha = 0.25f),
+                            0.25f to Color.Transparent,
+                            0.72f to Color.Transparent,
+                            1f to Color(0xFF06080E).copy(alpha = 0.37f)
+                        )
+                    )
+            )
+
+            // 3. Optional Minimal Lock-Screen Clock Guide (helps avoid overlapping Android clock)
+            if (showLockClockOverlay) {
+                LockScreenClockGhost(
+                    canvasWidthPx = canvasWidthPx,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = with(density) { (canvasHeightPx * 0.075f).toDp() })
+                )
+            }
+
+            // 4. Magnetic Center Alignment Guides
+            if (!isCleanPreview && (isSnappedCenterX || isSnappedCenterY)) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                    if (isSnappedCenterX) {
+                        drawLine(
+                            color = AmberGold.copy(alpha = 0.85f),
+                            start = Offset(size.width / 2f, 0f),
+                            end = Offset(size.width / 2f, size.height),
+                            strokeWidth = 2f,
+                            pathEffect = dash
+                        )
+                    }
+                    if (isSnappedCenterY) {
+                        drawLine(
+                            color = AmberGold.copy(alpha = 0.85f),
+                            start = Offset(0f, size.height / 2f),
+                            end = Offset(size.width, size.height / 2f),
+                            strokeWidth = 2f,
+                            pathEffect = dash
+                        )
+                    }
+                }
+            }
+
+            // 5. Interactive Count Text Element
+            val countSelected = !isCleanPreview && (config.linkElements || selectedLayer == EditableLayer.COUNT)
+            PositionedCanvasElement(
+                transform = config.countTransform,
+                canvasWidthPx = canvasWidthPx,
+                canvasHeightPx = canvasHeightPx,
+                isSelected = countSelected,
+                badgeLabel = if (!isCleanPreview && selectedLayer == EditableLayer.COUNT) {
+                    "${(config.countTransform.scale * 100).roundToInt()}%"
+                } else null
+            ) {
+                CountBlockPreview(
+                    text = computed.primaryCountText,
+                    config = config,
+                    canvasWidthPx = canvasWidthPx
+                )
+            }
+
+            // 6. Interactive Event Text Element
+            val eventSelected = !isCleanPreview && (config.linkElements || selectedLayer == EditableLayer.EVENT)
+            PositionedCanvasElement(
+                transform = config.eventTransform,
+                canvasWidthPx = canvasWidthPx,
+                canvasHeightPx = canvasHeightPx,
+                isSelected = eventSelected,
+                badgeLabel = if (!isCleanPreview && selectedLayer == EditableLayer.EVENT) {
+                    "${(config.eventTransform.scale * 100).roundToInt()}%"
+                } else null
+            ) {
+                EventBlockPreview(
+                    eventText = computed.eventLineText,
+                    subtitleText = if (config.showDateSubtitle) computed.dateSubtitleText else null,
+                    showProgress = config.showProgressBar || config.designStyle == DesignStyle.PROGRESS_CARD,
+                    progressFraction = computed.progressFraction,
+                    config = config,
+                    canvasWidthPx = canvasWidthPx
+                )
+            }
+
+            // Tiny subtle phone gesture pill at very bottom for authentic preview feel
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 8.dp)
+                    .width(54.dp)
+                    .height(3.5.dp)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.35f))
+            )
+        }
+    }
+}
+
+@Composable
+private fun WallpaperBackgroundLayer(config: WallpaperConfig) {
+    if (config.backdropPreset == BackdropPreset.CUSTOM && !config.customPhotoPath.isNullOrBlank()) {
+        val photoFile = remember(config.customPhotoPath) { File(config.customPhotoPath) }
+        if (photoFile.exists()) {
+            AsyncImage(
+                model = photoFile,
+                contentDescription = stringResource(R.string.backdrop_custom),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+            return
+        }
+    }
+    val resId = config.backdropPreset.drawableResId ?: BackdropPreset.ALPINE_DUSK.drawableResId!!
+    Image(
+        painter = painterResource(id = resId),
+        contentDescription = config.backdropPreset.displayName,
+        contentScale = ContentScale.Crop,
+        modifier = Modifier.fillMaxSize()
+    )
+}
+
+@Composable
+private fun LockScreenClockGhost(
+    canvasWidthPx: Float,
+    modifier: Modifier = Modifier
+) {
+    val density = LocalDensity.current
+    val clockSp = with(density) { (canvasWidthPx * 0.165f / density.fontScale).toSp() }
+    val dateSp = with(density) { (canvasWidthPx * 0.036f / density.fontScale).toSp() }
+    val todayLabel = remember {
+        SimpleDateFormat("EEE, MMM d", Locale.getDefault()).format(Date())
+    }
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = "12:00",
+            fontFamily = SpaceGroteskFamily,
+            fontWeight = FontWeight.Light,
+            fontSize = clockSp,
+            lineHeight = clockSp,
+            color = Color.White.copy(alpha = 0.42f)
+        )
+        Text(
+            text = todayLabel,
+            fontFamily = SpaceGroteskFamily,
+            fontSize = dateSp,
+            color = Color.White.copy(alpha = 0.38f)
+        )
+    }
+}
+
+/**
+ * Places a composable centered at (transform.xFraction * canvasWidthPx, transform.yFraction * canvasHeightPx),
+ * then applies scale and rotation around its exact center.
+ */
+@Composable
+private fun PositionedCanvasElement(
+    transform: ElementTransform,
+    canvasWidthPx: Float,
+    canvasHeightPx: Float,
+    isSelected: Boolean,
+    badgeLabel: String?,
+    content: @Composable () -> Unit
+) {
+    val clamped = transform.clamped()
+    Box(
+        modifier = Modifier
+            .layout { measurable, constraints ->
+                val placeable = measurable.measure(
+                    constraints.copy(minWidth = 0, minHeight = 0)
+                )
+                layout(placeable.width, placeable.height) {
+                    val cx = (clamped.xFraction * canvasWidthPx).roundToInt()
+                    val cy = (clamped.yFraction * canvasHeightPx).roundToInt()
+                    placeable.place(
+                        x = cx - placeable.width / 2,
+                        y = cy - placeable.height / 2
+                    )
+                }
+            }
+            .graphicsLayer {
+                scaleX = clamped.scale
+                scaleY = clamped.scale
+                rotationZ = clamped.rotationDeg
+            }
+    ) {
+        Box(
+            modifier = Modifier
+                .drawBehind {
+                    if (isSelected) {
+                        val dash = PathEffect.dashPathEffect(floatArrayOf(9f, 7f), 0f)
+                        drawRoundRect(
+                            color = AmberGold.copy(alpha = 0.88f),
+                            cornerRadius = CornerRadius(12f, 12f),
+                            style = Stroke(width = 1.6.dp.toPx(), pathEffect = dash)
+                        )
+                        val r = 3.5.dp.toPx()
+                        val corners = listOf(
+                            Offset(0f, 0f),
+                            Offset(size.width, 0f),
+                            Offset(0f, size.height),
+                            Offset(size.width, size.height)
+                        )
+                        corners.forEach { corner ->
+                            drawCircle(color = AmberGold, radius = r, center = corner)
+                        }
+                    }
+                }
+                .padding(if (isSelected) 4.dp else 0.dp)
+        ) {
+            content()
+        }
+
+        if (badgeLabel != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .offset { IntOffset(x = 8, y = -22) }
+                    .background(AmberGold, RoundedCornerShape(999.dp))
+                    .padding(horizontal = 6.dp, vertical = 1.dp)
+            ) {
+                Text(
+                    text = badgeLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color(0xFF1A1102),
+                    fontSize = 8.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CountBlockPreview(
+    text: String,
+    config: WallpaperConfig,
+    canvasWidthPx: Float
+) {
+    val density = LocalDensity.current
+    val basePx = canvasWidthPx * WallpaperDesignMetrics.COUNT_FONT_WIDTH_RATIO * config.font.countScaleMultiplier
+    val fontSizeSp = with(density) { (basePx / density.fontScale).toSp() }
+    val maxWidthDp = with(density) { (canvasWidthPx * WallpaperDesignMetrics.MAX_TEXT_WIDTH_FRACTION).toDp() }
+    val padHDp = with(density) { (basePx * 0.36f).toDp() }
+    val padVDp = with(density) { (basePx * 0.20f).toDp() }
+    val cornerDp = with(density) { (basePx * 0.28f).toDp() }
+
+    val textColor = Color(config.textColorArgb)
+    val accentColor = Color(config.accentColorArgb)
+    val shadow = if (config.hasDropShadow) {
+        Shadow(
+            color = Color.Black.copy(alpha = 0.62f),
+            offset = Offset(0f, basePx * 0.05f),
+            blurRadius = basePx * 0.14f
+        )
+    } else null
+
+    StyledBackdropBox(
+        style = config.designStyle,
+        accentColor = accentColor,
+        cornerRadiusDp = cornerDp,
+        isCountBlock = true,
+        modifier = Modifier.widthIn(max = maxWidthDp)
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = padHDp, vertical = padVDp),
+            horizontalAlignment = config.textAlign.toHorizontalAlignment()
+        ) {
+            Text(
+                text = text,
+                style = TextStyle(
+                    fontFamily = config.font.composeFamily,
+                    fontSize = fontSizeSp,
+                    lineHeight = fontSizeSp * 1.08f,
+                    letterSpacing = config.font.letterSpacingEm.em,
+                    color = textColor,
+                    textAlign = config.textAlign.toComposeTextAlign(),
+                    shadow = shadow
+                )
+            )
+            if (config.designStyle == DesignStyle.EDITORIAL) {
+                Spacer(modifier = Modifier.height(with(density) { (basePx * 0.10f).toDp() }))
+                Box(
+                    modifier = Modifier
+                        .width(with(density) { (basePx * 0.72f).toDp() })
+                        .height(2.dp)
+                        .clip(CircleShape)
+                        .background(accentColor)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EventBlockPreview(
+    eventText: String,
+    subtitleText: String?,
+    showProgress: Boolean,
+    progressFraction: Float,
+    config: WallpaperConfig,
+    canvasWidthPx: Float
+) {
+    val density = LocalDensity.current
+    val basePx = canvasWidthPx * WallpaperDesignMetrics.EVENT_FONT_WIDTH_RATIO
+    val subPx = canvasWidthPx * WallpaperDesignMetrics.SUBTITLE_FONT_WIDTH_RATIO
+    val eventSp = with(density) { (basePx / density.fontScale).toSp() }
+    val subSp = with(density) { (subPx / density.fontScale).toSp() }
+    val maxWidthDp = with(density) { (canvasWidthPx * WallpaperDesignMetrics.MAX_TEXT_WIDTH_FRACTION).toDp() }
+    val minProgressWidthDp = with(density) { (canvasWidthPx * 0.44f).toDp() }
+    val padHDp = with(density) { (basePx * 0.65f).toDp() }
+    val padVDp = with(density) { (basePx * 0.40f).toDp() }
+    val cornerDp = with(density) { (basePx * 0.55f).toDp() }
+
+    val textColor = Color(config.textColorArgb)
+    val accentColor = Color(config.accentColorArgb)
+    val shadow = if (config.hasDropShadow) {
+        Shadow(
+            color = Color.Black.copy(alpha = 0.60f),
+            offset = Offset(0f, basePx * 0.06f),
+            blurRadius = basePx * 0.18f
+        )
+    } else null
+
+    StyledBackdropBox(
+        style = config.designStyle,
+        accentColor = accentColor,
+        cornerRadiusDp = cornerDp,
+        isCountBlock = false,
+        modifier = Modifier.widthIn(
+            min = if (showProgress) minProgressWidthDp else 0.dp,
+            max = maxWidthDp
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = padHDp, vertical = padVDp),
+            horizontalAlignment = config.textAlign.toHorizontalAlignment()
+        ) {
+            Text(
+                text = eventText,
+                style = TextStyle(
+                    fontFamily = config.font.composeFamily,
+                    fontSize = eventSp,
+                    lineHeight = eventSp * 1.15f,
+                    letterSpacing = if (config.isUppercase) 0.12.em else 0.02.em,
+                    color = textColor,
+                    textAlign = config.textAlign.toComposeTextAlign(),
+                    shadow = shadow
+                )
+            )
+            if (subtitleText != null) {
+                Spacer(modifier = Modifier.height(with(density) { (basePx * 0.24f).toDp() }))
+                Text(
+                    text = subtitleText,
+                    style = TextStyle(
+                        fontFamily = config.font.composeFamily,
+                        fontSize = subSp,
+                        lineHeight = subSp * 1.15f,
+                        letterSpacing = 0.08.em,
+                        color = textColor.copy(alpha = 0.80f),
+                        textAlign = config.textAlign.toComposeTextAlign(),
+                        shadow = shadow
+                    )
+                )
+            }
+            if (showProgress) {
+                Spacer(modifier = Modifier.height(with(density) { (basePx * 0.34f).toDp() }))
+                val barHeight = with(density) { (canvasWidthPx * 0.011f).coerceAtLeast(3f).toDp() }
+                Box(
+                    modifier = Modifier
+                        .width(minProgressWidthDp)
+                        .height(barHeight)
+                        .clip(CircleShape)
+                        .background(Color.White.copy(alpha = 0.28f))
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .fillMaxWidth(progressFraction.coerceIn(0.04f, 1f))
+                            .clip(CircleShape)
+                            .background(accentColor)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StyledBackdropBox(
+    style: DesignStyle,
+    accentColor: Color,
+    cornerRadiusDp: androidx.compose.ui.unit.Dp,
+    isCountBlock: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    when (style) {
+        DesignStyle.MINIMAL -> Box(modifier = modifier) { content() }
+
+        DesignStyle.GLASS_PILL, DesignStyle.PROGRESS_CARD -> Box(
+            modifier = modifier
+                .clip(RoundedCornerShape(cornerRadiusDp))
+                .background(Color(0xFF10121C).copy(alpha = 0.46f))
+                .border(1.dp, Color.White.copy(alpha = 0.36f), RoundedCornerShape(cornerRadiusDp))
+        ) {
+            content()
+        }
+
+        DesignStyle.EDITORIAL -> Box(
+            modifier = modifier
+                .clip(RoundedCornerShape(3.dp))
+                .background(Color(0xFF0C0E14).copy(alpha = 0.20f))
+                .border(1.dp, Color(0xFFF6F4EE).copy(alpha = 0.50f), RoundedCornerShape(3.dp))
+        ) {
+            content()
+        }
+
+        DesignStyle.BOLD_POSTER -> Box(
+            modifier = modifier
+                .clip(RoundedCornerShape(cornerRadiusDp * 0.45f))
+                .background(Color(0xFF0E1018).copy(alpha = 0.86f))
+                .drawBehind {
+                    val barW = if (isCountBlock) 4.dp.toPx() else 3.dp.toPx()
+                    val inset = size.height * 0.14f
+                    drawRoundRect(
+                        color = accentColor,
+                        topLeft = Offset(0f, inset),
+                        size = Size(barW, size.height - inset * 2f),
+                        cornerRadius = CornerRadius(barW / 2f, barW / 2f)
+                    )
+                }
+        ) {
+            content()
+        }
+    }
+}
+
+private fun TextAlignOption.toComposeTextAlign(): TextAlign = when (this) {
+    TextAlignOption.LEFT -> TextAlign.Start
+    TextAlignOption.CENTER -> TextAlign.Center
+    TextAlignOption.RIGHT -> TextAlign.End
+}
+
+private fun TextAlignOption.toHorizontalAlignment(): Alignment.Horizontal = when (this) {
+    TextAlignOption.LEFT -> Alignment.Start
+    TextAlignOption.CENTER -> Alignment.CenterHorizontally
+    TextAlignOption.RIGHT -> Alignment.End
+}

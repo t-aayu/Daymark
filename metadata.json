@@ -1,0 +1,6 @@
+{
+  "name": "Daymark",
+  "description": "Daily midnight countdown wallpaper studio with custom photo backgrounds, typography presets, and intuitive two-finger gesture editing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

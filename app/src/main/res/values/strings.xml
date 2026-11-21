@@ -1,0 +1,133 @@
+<resources>
+    <string name="app_name">Daymark</string>
+
+    <!-- Top bar & status -->
+    <string name="status_midnight_active">12:00 AM Auto</string>
+    <string name="status_midnight_paused">Auto Off</string>
+    <string name="action_apply">Apply</string>
+    <string name="action_applying">Applying…</string>
+    <string name="cd_toggle_preview_clean">Toggle clean wallpaper preview</string>
+    <string name="cd_toggle_lock_overlay">Toggle lock screen clock preview</string>
+    <string name="cd_reset_layout">Reset text position and size</string>
+    <string name="cd_select_custom_photo">Choose custom photo from gallery</string>
+    <string name="cd_pick_count_from_date">Select count from date</string>
+    <string name="cd_pick_target_date">Select event target date</string>
+    <string name="cd_close_panel">Collapse editor panel</string>
+
+    <!-- Tabs -->
+    <string name="tab_event">Event</string>
+    <string name="tab_photo">Photo</string>
+    <string name="tab_style">Style</string>
+    <string name="tab_schedule">Midnight</string>
+
+    <!-- Gesture hints & selection -->
+    <string name="gesture_hint">Drag to move · Pinch with 2 fingers to resize &amp; rotate</string>
+    <string name="layer_linked">Linked Block</string>
+    <string name="layer_count">Days Element</string>
+    <string name="layer_event">Event Element</string>
+    <string name="layer_mode_linked">Move Together</string>
+    <string name="layer_mode_separate">Separate Layers</string>
+
+    <!-- Event tab -->
+    <string name="section_countdown_mode">Count Direction</string>
+    <string name="mode_countdown_to">Count Down To</string>
+    <string name="mode_count_up_from">Count Up From</string>
+    <string name="label_event_title">Event Name</string>
+    <string name="placeholder_event_title">e.g. Tokyo Trip, Exam Day, Wedding</string>
+    <string name="label_phrase_prefix">Connecting Phrase</string>
+    <string name="placeholder_phrase_prefix">e.g. to, until, since</string>
+    <string name="label_count_from_date">Count From Date</string>
+    <string name="label_target_date">Event Date</string>
+    <string name="label_use_today_auto">Auto-advance daily from today</string>
+    <string name="hint_count_from_progress">Used for progress bar &amp; reference span</string>
+    <string name="label_show_date_badge">Show target date subtitle</string>
+    <string name="label_show_progress_bar">Show journey progress bar</string>
+
+    <!-- Photo tab -->
+    <string name="action_pick_photo">Choose Custom Photo</string>
+    <string name="subtitle_pick_photo">Pick any image from your device</string>
+    <string name="section_studio_backdrops">Studio Backdrops</string>
+    <string name="label_dim_overlay">Photo Scrim Dimming</string>
+    <string name="backdrop_alpine">Alpine Dusk</string>
+    <string name="backdrop_dunes">Terracotta Dunes</string>
+    <string name="backdrop_ocean">Midnight Ocean</string>
+    <string name="backdrop_custom">Custom Photo</string>
+
+    <!-- Style tab -->
+    <string name="section_typography">Typography</string>
+    <string name="section_design_preset">Design Style</string>
+    <string name="section_color">Text Color</string>
+    <string name="section_layout_tools">Position &amp; Alignment</string>
+    <string name="action_reset_layout">Reset Layout</string>
+    <string name="label_text_shadow">Soft Drop Shadow</string>
+    <string name="label_uppercase">Uppercase Style</string>
+    <string name="label_scale_fine">Fine Scale</string>
+
+    <!-- Schedule tab -->
+    <string name="section_wallpaper_target">Apply Wallpaper To</string>
+    <string name="target_home">Home</string>
+    <string name="target_lock">Lock</string>
+    <string name="target_both">Both</string>
+    <string name="title_daily_midnight">Daily 12:00 AM Refresh</string>
+    <string name="subtitle_daily_midnight">Automatically renders and updates your wallpaper every night at midnight</string>
+    <string name="label_next_refresh">Next scheduled refresh</string>
+    <string name="label_last_updated">Last wallpaper update</string>
+    <string name="label_never_updated">Not applied yet</string>
+    <string name="action_apply_now">Set Wallpaper Now</string>
+    <string name="action_run_midnight_now">Test Midnight Update</string>
+
+    <!-- Feedback messages -->
+    <string name="msg_wallpaper_applied_home">Home screen wallpaper updated</string>
+    <string name="msg_wallpaper_applied_lock">Lock screen wallpaper updated</string>
+    <string name="msg_wallpaper_applied_both">Home &amp; Lock wallpapers updated</string>
+    <string name="msg_wallpaper_error">Could not update wallpaper on this device</string>
+    <string name="msg_photo_loaded">Custom background photo saved</string>
+    <string name="msg_photo_error">Could not load selected image</string>
+    <string name="msg_midnight_enabled">Daily 12:00 AM auto-update scheduled</string>
+    <string name="msg_midnight_disabled">Daily midnight auto-update paused</string>
+    <string name="msg_layout_reset">Text position and scale reset</string>
+
+    <!-- AI App Prompt Launcher -->
+    <string name="action_launch_ai_app">Generate with AI App</string>
+    <string name="subtitle_launch_ai_app">Send a wallpaper prompt to Gemini, ChatGPT &amp; other installed AI apps</string>
+    <string name="title_ai_launcher_sheet">Launch Installed AI App</string>
+    <string name="subtitle_ai_launcher_sheet">Craft an image prompt and open an AI app on your device to generate your wallpaper</string>
+    <string name="label_ai_prompt">Image Generation Prompt</string>
+    <string name="placeholder_ai_prompt">Describe the wallpaper background you want to generate…</string>
+    <string name="section_prompt_styles">Quick Style</string>
+    <string name="section_installed_ai_apps">Installed AI Apps</string>
+    <string name="badge_direct_prompt">Direct Prompt</string>
+    <string name="badge_copy_launch">Copy &amp; Launch</string>
+    <string name="action_copy_prompt">Copy Prompt</string>
+    <string name="action_share_any_app">Send Prompt to Another Installed App</string>
+    <string name="empty_ai_apps_title">No preset AI apps detected</string>
+    <string name="empty_ai_apps_body">Use the button below to send your prompt to any AI model or image generator installed on your phone.</string>
+    <string name="tip_return_pick_photo">Tip: Save the generated image in your AI app, then tap Choose Custom Photo here.</string>
+    <string name="msg_prompt_copied">Prompt copied to clipboard</string>
+    <string name="msg_ai_launched_direct">Opened %1$s with prompt (also copied to clipboard)</string>
+    <string name="msg_ai_launched_clipboard">Prompt copied — paste inside %1$s to generate</string>
+    <string name="msg_ai_launch_failed">Could not open %1$s — prompt copied to clipboard</string>
+    <string name="cd_launch_ai_app">Launch installed AI app with image prompt</string>
+    <string name="cd_copy_prompt">Copy image prompt to clipboard</string>
+
+    <!-- Apply Wallpaper Target Sheet -->
+    <string name="title_apply_target_sheet">Set Wallpaper On</string>
+    <string name="apply_option_home_title">Home Screen</string>
+    <string name="apply_option_home_subtitle">Apply to your app launcher home screen</string>
+    <string name="apply_option_lock_title">Lock Screen</string>
+    <string name="apply_option_lock_subtitle">Apply behind your lock screen clock</string>
+    <string name="apply_option_both_title">Home &amp; Lock Screens</string>
+    <string name="apply_option_both_subtitle">Apply to both screens simultaneously</string>
+    <string name="note_apply_target_midnight">Your selection also sets the target for daily 12:00 AM auto-updates.</string>
+
+    <!-- Saved Countdown Events (Room DB) -->
+    <string name="section_saved_events">Saved Countdowns</string>
+    <string name="action_save_event">Save Event</string>
+    <string name="action_update_event">Update Saved</string>
+    <string name="action_new_event">New</string>
+    <string name="empty_saved_events">Save this countdown to switch between multiple events anytime.</string>
+    <string name="msg_event_saved">Countdown event saved</string>
+    <string name="msg_event_deleted">Saved event removed</string>
+    <string name="msg_new_event_started">Started a new countdown event</string>
+    <string name="cd_delete_saved_event">Delete saved countdown event</string>
+</resources>
