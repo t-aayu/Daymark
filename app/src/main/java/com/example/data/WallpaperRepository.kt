@@ -12,12 +12,14 @@ import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.model.AppAccent
 import com.example.model.BackdropPreset
 import com.example.model.CountDirection
 import com.example.model.DesignStyle
 import com.example.model.ElementTransform
 import com.example.model.EpochDayUtil
 import com.example.model.TextAlignOption
+import com.example.model.ThemeMode
 import com.example.model.WallpaperConfig
 import com.example.model.WallpaperFont
 import com.example.model.WallpaperTarget
@@ -68,6 +70,9 @@ class WallpaperRepository(private val appContext: Context) {
         val LAST_APPLIED_TS = longPreferencesKey("last_applied_ts")
         val LAST_APPLIED_EPOCH_DAY = longPreferencesKey("last_applied_epoch_day")
         val ACTIVE_EVENT_ID = longPreferencesKey("active_event_id")
+        val THEME_MODE = stringPreferencesKey("theme_mode")
+        val APP_ACCENT = stringPreferencesKey("app_accent")
+        val USE_DYNAMIC_COLOR = booleanPreferencesKey("use_dynamic_color")
     }
 
     val configFlow: Flow<WallpaperConfig> = appContext.daymarkDataStore.data.map { prefs ->
@@ -81,7 +86,7 @@ class WallpaperRepository(private val appContext: Context) {
             runCatching { BackdropPreset.valueOf(name) }.getOrNull()
         } ?: defaultConfig.backdropPreset
         val resolvedPreset = if (savedPreset == BackdropPreset.CUSTOM && savedCustomPath == null) {
-            BackdropPreset.ALPINE_DUSK
+            BackdropPreset.DAYMARK_HORIZON
         } else {
             savedPreset
         }
@@ -130,7 +135,14 @@ class WallpaperRepository(private val appContext: Context) {
             } ?: defaultConfig.wallpaperTarget,
             dailyAutoUpdate = prefs[Keys.DAILY_AUTO_UPDATE] ?: defaultConfig.dailyAutoUpdate,
             lastAppliedTimestampMs = prefs[Keys.LAST_APPLIED_TS] ?: 0L,
-            lastAppliedEpochDay = prefs[Keys.LAST_APPLIED_EPOCH_DAY] ?: -1L
+            lastAppliedEpochDay = prefs[Keys.LAST_APPLIED_EPOCH_DAY] ?: -1L,
+            themeMode = prefs[Keys.THEME_MODE]?.let {
+                runCatching { ThemeMode.valueOf(it) }.getOrNull()
+            } ?: defaultConfig.themeMode,
+            appAccent = prefs[Keys.APP_ACCENT]?.let {
+                runCatching { AppAccent.valueOf(it) }.getOrNull()
+            } ?: defaultConfig.appAccent,
+            useDynamicColor = prefs[Keys.USE_DYNAMIC_COLOR] ?: defaultConfig.useDynamicColor
         )
     }
 
@@ -173,6 +185,9 @@ class WallpaperRepository(private val appContext: Context) {
             prefs[Keys.DAILY_AUTO_UPDATE] = config.dailyAutoUpdate
             prefs[Keys.LAST_APPLIED_TS] = config.lastAppliedTimestampMs
             prefs[Keys.LAST_APPLIED_EPOCH_DAY] = config.lastAppliedEpochDay
+            prefs[Keys.THEME_MODE] = config.themeMode.name
+            prefs[Keys.APP_ACCENT] = config.appAccent.name
+            prefs[Keys.USE_DYNAMIC_COLOR] = config.useDynamicColor
         }
     }
 

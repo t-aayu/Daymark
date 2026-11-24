@@ -9,16 +9,20 @@ import com.example.data.CountdownEventRepository
 import com.example.data.WallpaperRepository
 import com.example.data.local.CountdownEventEntity
 import com.example.data.local.DaymarkDatabase
+import com.example.model.AppAccent
 import com.example.model.BackdropPreset
 import com.example.model.CountDirection
 import com.example.model.DesignStyle
 import com.example.model.EditableLayer
 import com.example.model.ElementTransform
 import com.example.model.EpochDayUtil
+import com.example.model.MidnightClockSnapshot
 import com.example.model.TextAlignOption
+import com.example.model.ThemeMode
 import com.example.model.WallpaperConfig
 import com.example.model.WallpaperFont
 import com.example.model.WallpaperTarget
+import com.example.model.WallpaperTemplate
 import com.example.render.WallpaperRenderer
 import com.example.scheduler.MidnightScheduler
 import kotlinx.coroutines.Job
@@ -30,6 +34,12 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+
+enum class MainDestination {
+    DASHBOARD,
+    STUDIO,
+    TEMPLATES
+}
 
 enum class StudioTab {
     EVENT,
@@ -48,7 +58,11 @@ data class DaymarkUiState(
     val config: WallpaperConfig = WallpaperConfig(),
     val savedEvents: List<CountdownEventEntity> = emptyList(),
     val activeEventId: Long? = null,
+    val todayEpochDay: Long = EpochDayUtil.todayEpochDay(),
+    val midnightClock: MidnightClockSnapshot = EpochDayUtil.currentMidnightSnapshot(),
     val isLoaded: Boolean = false,
+    val currentDestination: MainDestination = MainDestination.DASHBOARD,
+    val isSettingsOpen: Boolean = false,
     val activeTab: StudioTab? = StudioTab.EVENT,
     val selectedLayer: EditableLayer = EditableLayer.COUNT,
     val isCleanPreview: Boolean = false,
@@ -92,23 +106,22 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
         }
 
         // Hydrate persisted config and active Room countdown event on startup
+        // Never auto-create a default Room event if the user deleted all saved events.
         viewModelScope.launch {
             val initialConfig = repository.configFlow.first()
             val storedEventId = repository.getActiveEventId()
             val existingEvents = eventRepository.allEvents.first()
 
-            val resolvedEventId: Long = when {
+            val resolvedEventId: Long? = when {
                 storedEventId != null && existingEvents.any { it.id == storedEventId } -> storedEventId
-                existingEvents.isNotEmpty() -> existingEvents.first().id
-                else -> {
-                    // Persist initial countdown in Room so user's events are tracked from first launch
-                    val insertedId = eventRepository.saveEvent(CountdownEventEntity.fromConfig(initialConfig))
-                    repository.setActiveEventId(insertedId)
-                    insertedId
-                }
+                else -> null
             }
 
-            val activeEntity = eventRepository.getEventById(resolvedEventId)
+            if (storedEventId != null && resolvedEventId == null) {
+                repository.setActiveEventId(null)
+            }
+
+            val activeEntity = resolvedEventId?.let { eventRepository.getEventById(it) }
             val syncedConfig = if (activeEntity != null) {
                 initialConfig.copy(
                     eventTitle = activeEntity.title,
@@ -123,10 +136,12 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
                 initialConfig
             }
 
+            val today = EpochDayUtil.todayEpochDay()
             _uiState.update {
                 it.copy(
                     config = syncedConfig,
                     activeEventId = resolvedEventId,
+                    todayEpochDay = today,
                     isLoaded = true,
                     selectedLayer = if (syncedConfig.linkElements) EditableLayer.LINKED else EditableLayer.COUNT
                 )
@@ -134,20 +149,93 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
 
             if (syncedConfig.dailyAutoUpdate) {
                 MidnightScheduler.scheduleNextMidnight(appContext)
-                val today = EpochDayUtil.todayEpochDay()
                 if (syncedConfig.lastAppliedEpochDay in 0 until today) {
                     WallpaperRenderer.applyWallpaper(appContext, syncedConfig)
                 }
             }
         }
 
-        // Keep the "Next midnight in Xh Ym" indicator fresh every 30 seconds
+        // Keep live HH:MM:SS midnight countdown & current calendar day ticking every second
         viewModelScope.launch {
             while (true) {
-                _uiState.update { it.copy(nextMidnightIn = EpochDayUtil.formatTimeUntilMidnight()) }
-                delay(30_000L)
+                val snapshot = EpochDayUtil.currentMidnightSnapshot()
+                val today = EpochDayUtil.todayEpochDay()
+                _uiState.update {
+                    it.copy(
+                        todayEpochDay = today,
+                        midnightClock = snapshot,
+                        nextMidnightIn = snapshot.shortRemainingLabel
+                    )
+                }
+                delay(1_000L)
             }
         }
+    }
+
+    fun selectDestination(destination: MainDestination) {
+        _uiState.update {
+            it.copy(
+                currentDestination = destination,
+                isSettingsOpen = false,
+                isCleanPreview = false
+            )
+        }
+    }
+
+    fun openStudio(tab: StudioTab? = null) {
+        _uiState.update {
+            it.copy(
+                currentDestination = MainDestination.STUDIO,
+                isSettingsOpen = false,
+                isCleanPreview = false,
+                activeTab = tab ?: it.activeTab ?: StudioTab.EVENT
+            )
+        }
+    }
+
+    fun openSettings() {
+        _uiState.update { it.copy(isSettingsOpen = true) }
+    }
+
+    fun closeSettings() {
+        _uiState.update { it.copy(isSettingsOpen = false) }
+    }
+
+    fun selectThemeMode(mode: ThemeMode) {
+        updateConfig { it.copy(themeMode = mode) }
+    }
+
+    fun selectAppAccent(accent: AppAccent) {
+        updateConfig { it.copy(appAccent = accent, useDynamicColor = false) }
+    }
+
+    fun setUseDynamicColor(enabled: Boolean) {
+        updateConfig { it.copy(useDynamicColor = enabled) }
+    }
+
+    fun applyTemplate(template: WallpaperTemplate, openStudioAfter: Boolean = true) {
+        updateConfig { current ->
+            current.copy(
+                backdropPreset = template.backdropPreset,
+                designStyle = template.designStyle,
+                font = template.font,
+                textColorArgb = template.textColorArgb,
+                scrimAlpha = template.scrimAlpha,
+                isUppercase = template.isUppercase,
+                showProgressBar = template.showProgressBar,
+                showDateSubtitle = template.showDateSubtitle
+            )
+        }
+        if (openStudioAfter) {
+            _uiState.update {
+                it.copy(
+                    currentDestination = MainDestination.STUDIO,
+                    isCleanPreview = false,
+                    activeTab = StudioTab.STYLE
+                )
+            }
+        }
+        showMessage(appContext.getString(R.string.msg_template_applied, template.title))
     }
 
     fun selectTab(tab: StudioTab) {
@@ -332,7 +420,7 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
         showMessage(appContext.getString(R.string.msg_layout_reset))
     }
 
-    // --- Event fields (synced to DataStore + active Room record) ---
+    // --- Event fields (synced to DataStore + active Room record only when linked) ---
 
     fun updateEventTitle(title: String) {
         updateEventConfig { it.copy(eventTitle = title.take(64)) }
@@ -382,6 +470,7 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
 
     fun saveCurrentEvent() {
         viewModelScope.launch {
+            roomSyncJob?.cancel()
             val state = _uiState.value
             val existingId = state.activeEventId ?: 0L
             val savedId = eventRepository.saveEvent(
@@ -395,6 +484,7 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
 
     fun startNewEvent() {
         viewModelScope.launch {
+            roomSyncJob?.cancel()
             val today = EpochDayUtil.todayEpochDay()
             val freshConfig = _uiState.value.config.copy(
                 eventTitle = "",
@@ -408,7 +498,8 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
             _uiState.update {
                 it.copy(
                     config = freshConfig,
-                    activeEventId = null
+                    activeEventId = null,
+                    todayEpochDay = today
                 )
             }
             showMessage(appContext.getString(R.string.msg_new_event_started))
@@ -417,6 +508,7 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
 
     fun selectSavedEvent(entity: CountdownEventEntity) {
         viewModelScope.launch {
+            roomSyncJob?.cancel()
             val updated = _uiState.value.config.copy(
                 eventTitle = entity.title,
                 phrasePrefix = entity.phrasePrefix,
@@ -439,6 +531,8 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
 
     fun deleteSavedEvent(eventId: Long) {
         viewModelScope.launch {
+            // Cancel any pending debounced Room write so it cannot resurrect the deleted event
+            roomSyncJob?.cancel()
             eventRepository.deleteEventById(eventId)
             if (_uiState.value.activeEventId == eventId) {
                 repository.setActiveEventId(null)
@@ -498,14 +592,66 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
 
     fun selectWallpaperTarget(target: WallpaperTarget) = updateConfig { it.copy(wallpaperTarget = target) }
 
+    // --- Pause / Resume Wallpaper Automation ---
+
+    fun togglePauseWallpaperUpdates() {
+        val currentlyPaused = !_uiState.value.config.dailyAutoUpdate
+        setWallpaperUpdatesPaused(!currentlyPaused)
+    }
+
     fun setDailyAutoUpdate(enabled: Boolean) {
-        updateConfig { it.copy(dailyAutoUpdate = enabled) }
-        if (enabled) {
-            MidnightScheduler.scheduleNextMidnight(appContext)
-            showMessage(appContext.getString(R.string.msg_midnight_enabled))
-        } else {
-            MidnightScheduler.cancelMidnightUpdate(appContext)
-            showMessage(appContext.getString(R.string.msg_midnight_disabled))
+        setWallpaperUpdatesPaused(!enabled)
+    }
+
+    /**
+     * Pauses or resumes automatic wallpaper changes.
+     * When resumed at a later date, immediately recalculates remaining days for today
+     * and applies the updated wallpaper right away.
+     */
+    fun setWallpaperUpdatesPaused(paused: Boolean) {
+        viewModelScope.launch {
+            val today = EpochDayUtil.todayEpochDay()
+            val updatedConfig = _uiState.value.config.copy(dailyAutoUpdate = !paused)
+            _uiState.update {
+                it.copy(
+                    config = updatedConfig,
+                    todayEpochDay = today,
+                    nextMidnightIn = EpochDayUtil.formatTimeUntilMidnight()
+                )
+            }
+            persistJob?.cancel()
+            repository.saveConfig(updatedConfig)
+
+            if (paused) {
+                MidnightScheduler.cancelMidnightUpdate(appContext)
+                showMessage(appContext.getString(R.string.msg_wallpaper_paused))
+            } else {
+                MidnightScheduler.scheduleNextMidnight(appContext)
+                if (_uiState.value.isApplyingWallpaper) return@launch
+
+                _uiState.update { it.copy(isApplyingWallpaper = true) }
+                val computed = EpochDayUtil.compute(updatedConfig, todayEpochDay = today)
+                val result = WallpaperRenderer.applyWallpaper(appContext, updatedConfig)
+                result.onSuccess { appliedTs ->
+                    _uiState.update {
+                        it.copy(
+                            config = it.config.copy(
+                                lastAppliedTimestampMs = appliedTs,
+                                lastAppliedEpochDay = today
+                            )
+                        )
+                    }
+                    showMessage(
+                        appContext.getString(
+                            R.string.msg_wallpaper_resumed_applied,
+                            computed.primaryCountText
+                        )
+                    )
+                }.onFailure {
+                    showMessage(appContext.getString(R.string.msg_wallpaper_resumed_scheduled))
+                }
+                _uiState.update { it.copy(isApplyingWallpaper = false) }
+            }
         }
     }
 
@@ -526,14 +672,17 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
 
         viewModelScope.launch {
             _uiState.update { it.copy(isApplyingWallpaper = true, showApplyTargetSheet = false) }
-            // Persist latest wallpaper config & ensure active countdown is saved in Room
+            persistJob?.cancel()
             repository.saveConfig(currentConfig)
-            val savedId = eventRepository.saveEvent(
-                CountdownEventEntity.fromConfig(currentConfig, existingId = currentState.activeEventId ?: 0L)
-            )
-            repository.setActiveEventId(savedId)
-            _uiState.update { it.copy(activeEventId = savedId) }
 
+            // Sync to Room only if editing an existing saved event — never resurrect deleted events
+            currentState.activeEventId?.let { existingId ->
+                eventRepository.saveEvent(
+                    CountdownEventEntity.fromConfig(currentConfig, existingId = existingId)
+                )
+            }
+
+            val today = EpochDayUtil.todayEpochDay()
             val result = WallpaperRenderer.applyWallpaper(appContext, currentConfig)
             result.onSuccess { appliedTs ->
                 if (currentConfig.dailyAutoUpdate) {
@@ -541,9 +690,10 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
                 }
                 _uiState.update {
                     it.copy(
+                        todayEpochDay = today,
                         config = it.config.copy(
                             lastAppliedTimestampMs = appliedTs,
-                            lastAppliedEpochDay = EpochDayUtil.todayEpochDay()
+                            lastAppliedEpochDay = today
                         )
                     )
                 }
@@ -595,7 +745,9 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
         roomSyncJob?.cancel()
         roomSyncJob = viewModelScope.launch {
             delay(250L)
-            eventRepository.saveEvent(CountdownEventEntity.fromConfig(config, existingId = eventId))
+            if (_uiState.value.activeEventId == eventId) {
+                eventRepository.saveEvent(CountdownEventEntity.fromConfig(config, existingId = eventId))
+            }
         }
     }
 

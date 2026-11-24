@@ -4,11 +4,13 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,12 +37,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.Event
+import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
@@ -50,6 +58,12 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
@@ -83,21 +97,21 @@ import com.example.R
 import com.example.model.EpochDayUtil
 import com.example.ui.components.AiAppLauncherSheet
 import com.example.ui.components.ApplyWallpaperTargetSheet
+import com.example.ui.components.DaymarkBrandBadge
 import com.example.ui.components.DaymarkDatePickerModal
 import com.example.ui.components.EventEditorPanel
 import com.example.ui.components.InteractiveWallpaperStage
 import com.example.ui.components.PhotoEditorPanel
 import com.example.ui.components.ScheduleEditorPanel
 import com.example.ui.components.StyleEditorPanel
-import com.example.ui.theme.AmberGold
-import com.example.ui.theme.ObsidianBackground
-import com.example.ui.theme.SageSuccess
+import com.example.ui.theme.LocalDaymarkBrandColors
 import com.example.util.AiLaunchOutcome
 import com.example.util.InstalledAiApp
 import com.example.util.InstalledAiAppManager
 import com.example.viewmodel.ActiveDatePicker
 import com.example.viewmodel.DaymarkUiState
 import com.example.viewmodel.DaymarkViewModel
+import com.example.viewmodel.MainDestination
 import com.example.viewmodel.StudioTab
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -111,6 +125,8 @@ fun DaymarkStudioScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val density = LocalDensity.current
+    val isImeVisible = WindowInsets.ime.getBottom(density) > 0
 
     var showAiLauncherSheet by remember { mutableStateOf(false) }
     var installedAiApps by remember { mutableStateOf<List<InstalledAiApp>>(emptyList()) }
@@ -126,7 +142,12 @@ fun DaymarkStudioScreen(
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
-        onResult = { uri -> uri?.let(viewModel::onCustomPhotoSelected) }
+        onResult = { uri ->
+            uri?.let {
+                viewModel.onCustomPhotoSelected(it)
+                viewModel.openStudio(StudioTab.PHOTO)
+            }
+        }
     )
 
     val launchPhotoPicker: () -> Unit = {
@@ -143,30 +164,53 @@ fun DaymarkStudioScreen(
         }
     }
 
-    BackHandler(enabled = uiState.isCleanPreview || uiState.activeTab != null) {
-        if (uiState.isCleanPreview) {
-            viewModel.toggleCleanPreview()
-        } else {
-            viewModel.collapsePanel()
+    BackHandler(
+        enabled = !uiState.isSettingsOpen && (
+            uiState.isCleanPreview ||
+                (uiState.currentDestination == MainDestination.STUDIO && uiState.activeTab != null) ||
+                uiState.currentDestination != MainDestination.DASHBOARD
+            )
+    ) {
+        when {
+            uiState.isCleanPreview -> viewModel.toggleCleanPreview()
+            uiState.currentDestination == MainDestination.STUDIO && uiState.activeTab != null -> viewModel.collapsePanel()
+            else -> viewModel.selectDestination(MainDestination.DASHBOARD)
         }
     }
+
+    val backgroundColor = MaterialTheme.colorScheme.background
+    val brand = LocalDaymarkBrandColors.current
 
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
             .drawBehind {
-                drawRect(ObsidianBackground)
+                drawRect(backgroundColor)
+                // Soft cobalt-blue ambient radial glow at top
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            AmberGold.copy(alpha = 0.08f),
+                            brand.gradientMid.copy(alpha = if (brand.isDark) 0.20f else 0.10f),
                             Color.Transparent
                         ),
-                        center = Offset(size.width * 0.5f, size.height * 0.16f),
-                        radius = size.maxDimension * 0.65f
+                        center = Offset(size.width * 0.18f, size.height * 0.08f),
+                        radius = size.maxDimension * 0.58f
                     ),
-                    radius = size.maxDimension * 0.65f,
-                    center = Offset(size.width * 0.5f, size.height * 0.16f)
+                    radius = size.maxDimension * 0.58f,
+                    center = Offset(size.width * 0.18f, size.height * 0.08f)
+                )
+                // Soft cyan atmospheric halo at top-right
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            brand.gradientEnd.copy(alpha = if (brand.isDark) 0.14f else 0.09f),
+                            Color.Transparent
+                        ),
+                        center = Offset(size.width * 0.88f, size.height * 0.14f),
+                        radius = size.maxDimension * 0.48f
+                    ),
+                    radius = size.maxDimension * 0.48f,
+                    center = Offset(size.width * 0.88f, size.height * 0.14f)
                 )
             },
         containerColor = Color.Transparent,
@@ -182,32 +226,113 @@ fun DaymarkStudioScreen(
                     snackbarData = data,
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurface,
-                    shape = RoundedCornerShape(14.dp)
+                    shape = RoundedCornerShape(16.dp)
                 )
             }
         }
     ) { innerPadding ->
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            val isWideScreen = maxWidth >= 720.dp
+        if (uiState.isSettingsOpen) {
+            SettingsScreen(
+                config = uiState.config,
+                nextMidnightIn = uiState.nextMidnightIn,
+                isApplyingWallpaper = uiState.isApplyingWallpaper,
+                onSetPaused = viewModel::setWallpaperUpdatesPaused,
+                onSelectThemeMode = viewModel::selectThemeMode,
+                onSelectAccent = viewModel::selectAppAccent,
+                onToggleDynamicColor = viewModel::setUseDynamicColor,
+                onBack = viewModel::closeSettings
+            )
+        } else {
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                val isWideScreen = maxWidth >= 720.dp
 
-            if (isWideScreen) {
-                WideStudioLayout(
-                    uiState = uiState,
-                    viewModel = viewModel,
-                    onPickPhoto = launchPhotoPicker,
-                    onOpenAiAppLauncher = openAiLauncher
-                )
-            } else {
-                CompactStudioLayout(
-                    uiState = uiState,
-                    viewModel = viewModel,
-                    onPickPhoto = launchPhotoPicker,
-                    onOpenAiAppLauncher = openAiLauncher
-                )
+                Row(modifier = Modifier.fillMaxSize()) {
+                    // Wide screens & foldables use M3 NavigationRail
+                    if (isWideScreen) {
+                        DaymarkNavigationRail(
+                            currentDestination = uiState.currentDestination,
+                            onSelectDestination = viewModel::selectDestination,
+                            modifier = Modifier.statusBarsPadding()
+                        )
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .imePadding()
+                    ) {
+                        DaymarkTopBar(
+                            currentDestination = uiState.currentDestination,
+                            isCleanPreview = uiState.isCleanPreview,
+                            showLockClockOverlay = uiState.showLockClockOverlay,
+                            isApplying = uiState.isApplyingWallpaper,
+                            onToggleClockOverlay = viewModel::toggleLockClockOverlay,
+                            onToggleCleanPreview = viewModel::toggleCleanPreview,
+                            onOpenSettings = viewModel::openSettings,
+                            onApplyClick = viewModel::openApplyTargetSheet,
+                            modifier = Modifier.statusBarsPadding()
+                        )
+
+                        AnimatedContent(
+                            targetState = uiState.currentDestination,
+                            transitionSpec = { fadeIn() togetherWith fadeOut() },
+                            label = "daymark_destination_transition",
+                            modifier = Modifier.weight(1f)
+                        ) { destination ->
+                            when (destination) {
+                                MainDestination.DASHBOARD -> DashboardScreen(
+                                    uiState = uiState,
+                                    onTogglePauseUpdates = viewModel::togglePauseWallpaperUpdates,
+                                    onOpenStudio = { viewModel.openStudio(StudioTab.EVENT) },
+                                    onOpenTemplates = { viewModel.selectDestination(MainDestination.TEMPLATES) },
+                                    onApplyWallpaperClick = viewModel::openApplyTargetSheet,
+                                    onSelectSavedEvent = viewModel::selectSavedEvent,
+                                    onDeleteSavedEvent = viewModel::deleteSavedEvent,
+                                    onApplyTemplate = { viewModel.applyTemplate(it, openStudioAfter = true) }
+                                )
+
+                                MainDestination.STUDIO -> {
+                                    if (isWideScreen) {
+                                        WideStudioContent(
+                                            uiState = uiState,
+                                            viewModel = viewModel,
+                                            onPickPhoto = launchPhotoPicker,
+                                            onOpenAiAppLauncher = openAiLauncher
+                                        )
+                                    } else {
+                                        CompactStudioContent(
+                                            uiState = uiState,
+                                            viewModel = viewModel,
+                                            isImeVisible = isImeVisible,
+                                            onPickPhoto = launchPhotoPicker,
+                                            onOpenAiAppLauncher = openAiLauncher
+                                        )
+                                    }
+                                }
+
+                                MainDestination.TEMPLATES -> TemplatesScreen(
+                                    uiState = uiState,
+                                    onApplyTemplate = { viewModel.applyTemplate(it, openStudioAfter = true) },
+                                    onPickCustomPhoto = launchPhotoPicker,
+                                    onOpenAiAppLauncher = openAiLauncher
+                                )
+                            }
+                        }
+
+                        // Compact bottom M3 NavigationBar (hidden when keyboard is open for form visibility)
+                        if (!isWideScreen && !isImeVisible) {
+                            DaymarkBottomNavigationBar(
+                                currentDestination = uiState.currentDestination,
+                                onSelectDestination = viewModel::selectDestination
+                            )
+                        }
+                    }
+                }
             }
         }
 
@@ -252,7 +377,9 @@ fun DaymarkStudioScreen(
         }
 
         if (uiState.showApplyTargetSheet) {
-            val computed = remember(uiState.config) { EpochDayUtil.compute(uiState.config) }
+            val computed = remember(uiState.config, uiState.todayEpochDay) {
+                EpochDayUtil.compute(uiState.config, todayEpochDay = uiState.todayEpochDay)
+            }
             ApplyWallpaperTargetSheet(
                 currentTarget = uiState.config.wallpaperTarget,
                 summaryLine = "${computed.primaryCountText} ${computed.eventLineText}",
@@ -265,37 +392,127 @@ fun DaymarkStudioScreen(
 }
 
 @Composable
-private fun CompactStudioLayout(
+private fun DaymarkTopBar(
+    currentDestination: MainDestination,
+    isCleanPreview: Boolean,
+    showLockClockOverlay: Boolean,
+    isApplying: Boolean,
+    onToggleClockOverlay: () -> Unit,
+    onToggleCleanPreview: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onApplyClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            DaymarkBrandBadge(size = 32.dp)
+            Text(
+                text = stringResource(R.string.app_name),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            if (currentDestination == MainDestination.STUDIO) {
+                IconButton(
+                    onClick = onToggleClockOverlay,
+                    modifier = Modifier.testTag("toggle_lock_clock_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AccessTime,
+                        contentDescription = stringResource(R.string.cd_toggle_lock_overlay),
+                        tint = if (showLockClockOverlay) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                IconButton(
+                    onClick = onToggleCleanPreview,
+                    modifier = Modifier.testTag("toggle_clean_preview_button")
+                ) {
+                    Icon(
+                        imageVector = if (isCleanPreview) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                        contentDescription = stringResource(R.string.cd_toggle_preview_clean),
+                        tint = if (isCleanPreview) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            IconButton(
+                onClick = onOpenSettings,
+                modifier = Modifier.testTag("open_settings_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Settings,
+                    contentDescription = stringResource(R.string.cd_open_settings),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            if (currentDestination == MainDestination.STUDIO) {
+                Spacer(modifier = Modifier.width(2.dp))
+                Button(
+                    onClick = onApplyClick,
+                    enabled = !isApplying,
+                    shape = RoundedCornerShape(999.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    modifier = Modifier
+                        .height(40.dp)
+                        .testTag("top_apply_wallpaper_button")
+                ) {
+                    if (isApplying) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(15.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.onPrimary
+                        )
+                    } else {
+                        Text(
+                            text = stringResource(R.string.action_apply),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactStudioContent(
     uiState: DaymarkUiState,
     viewModel: DaymarkViewModel,
+    isImeVisible: Boolean,
     onPickPhoto: () -> Unit,
     onOpenAiAppLauncher: () -> Unit
 ) {
-    val density = LocalDensity.current
-    val isImeVisible = WindowInsets.ime.getBottom(density) > 0
     val isInspectorOpen = uiState.activeTab != null && !uiState.isCleanPreview
+    val brand = LocalDaymarkBrandColors.current
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .imePadding()
-    ) {
-        StudioTopBar(
-            dailyAutoUpdate = uiState.config.dailyAutoUpdate,
-            isCleanPreview = uiState.isCleanPreview,
-            showLockClockOverlay = uiState.showLockClockOverlay,
-            isApplying = uiState.isApplyingWallpaper,
-            onStatusClick = { viewModel.selectTab(StudioTab.SCHEDULE) },
-            onToggleClockOverlay = viewModel::toggleLockClockOverlay,
-            onToggleCleanPreview = viewModel::toggleCleanPreview,
-            onApplyClick = viewModel::openApplyTargetSheet,
-            modifier = Modifier.statusBarsPadding()
-        )
-
-        // Center Stage: Live Interactive Wallpaper Canvas
-        // Shrinks gracefully while keyboard is open so active input fields stay fully visible
+    Column(modifier = Modifier.fillMaxSize()) {
+        // Prominent Live Interactive Wallpaper Canvas
         InteractiveWallpaperStage(
             config = uiState.config,
+            todayEpochDay = uiState.todayEpochDay,
             selectedLayer = uiState.selectedLayer,
             isCleanPreview = uiState.isCleanPreview || isImeVisible,
             showLockClockOverlay = uiState.showLockClockOverlay && !isImeVisible,
@@ -307,29 +524,37 @@ private fun CompactStudioLayout(
             onGestureEnd = viewModel::onGestureEnd,
             onResetLayout = viewModel::resetLayout,
             modifier = Modifier
-                .weight(if (isImeVisible && isInspectorOpen) 0.34f else 1f)
+                .weight(if (isImeVisible && isInspectorOpen) 0.30f else 1f)
                 .padding(horizontal = 16.dp, vertical = if (isImeVisible) 4.dp else 6.dp)
         )
 
-        // Collapsible Bottom Darkroom Inspector Panel
+        // Subtle Glassmorphic Studio Tool Pill Ribbon
+        if (!isImeVisible) {
+            StudioToolRibbon(
+                activeTab = if (uiState.isCleanPreview) null else uiState.activeTab,
+                onSelectTab = viewModel::selectTab,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+            )
+        }
+
+        // Collapsible Glassmorphic Inspector Sheet
         AnimatedVisibility(
             visible = isInspectorOpen,
             enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
             exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut(),
-            modifier = if (isImeVisible) Modifier.weight(0.66f) else Modifier
+            modifier = if (isImeVisible) Modifier.weight(0.70f) else Modifier
         ) {
             val tab = uiState.activeTab ?: StudioTab.EVENT
             Surface(
-                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                tonalElevation = 4.dp,
+                shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+                color = brand.glassSurfaceStrong,
+                border = BorderStroke(1.dp, brand.glassBorder),
                 modifier = if (isImeVisible) {
                     Modifier.fillMaxSize()
                 } else {
                     Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 316.dp)
+                        .heightIn(max = 286.dp)
                 }
             ) {
                 Column {
@@ -348,228 +573,332 @@ private fun CompactStudioLayout(
                 }
             }
         }
-
-        // Bottom Studio Tool Dock (hidden while soft keyboard is open to maximize form visibility)
-        if (!isImeVisible) {
-            StudioBottomDock(
-                activeTab = if (uiState.isCleanPreview) null else uiState.activeTab,
-                onSelectTab = viewModel::selectTab
-            )
-        }
     }
 }
 
 @Composable
-private fun WideStudioLayout(
+private fun WideStudioContent(
     uiState: DaymarkUiState,
     viewModel: DaymarkViewModel,
     onPickPhoto: () -> Unit,
     onOpenAiAppLauncher: () -> Unit
 ) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        StudioTopBar(
-            dailyAutoUpdate = uiState.config.dailyAutoUpdate,
+    val brand = LocalDaymarkBrandColors.current
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(20.dp)
+    ) {
+        InteractiveWallpaperStage(
+            config = uiState.config,
+            todayEpochDay = uiState.todayEpochDay,
+            selectedLayer = uiState.selectedLayer,
             isCleanPreview = uiState.isCleanPreview,
             showLockClockOverlay = uiState.showLockClockOverlay,
-            isApplying = uiState.isApplyingWallpaper,
-            onStatusClick = { viewModel.selectTab(StudioTab.SCHEDULE) },
-            onToggleClockOverlay = viewModel::toggleLockClockOverlay,
-            onToggleCleanPreview = viewModel::toggleCleanPreview,
-            onApplyClick = viewModel::openApplyTargetSheet,
-            modifier = Modifier.statusBarsPadding()
-        )
-
-        Row(
+            isSnappedCenterX = uiState.isSnappedCenterX,
+            isSnappedCenterY = uiState.isSnappedCenterY,
+            onSelectLayer = viewModel::selectLayer,
+            onGestureStart = viewModel::onGestureStart,
+            onTransformGesture = viewModel::onTransformGesture,
+            onGestureEnd = viewModel::onGestureEnd,
+            onResetLayout = viewModel::resetLayout,
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .imePadding()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(20.dp)
-        ) {
-            InteractiveWallpaperStage(
-                config = uiState.config,
-                selectedLayer = uiState.selectedLayer,
-                isCleanPreview = uiState.isCleanPreview,
-                showLockClockOverlay = uiState.showLockClockOverlay,
-                isSnappedCenterX = uiState.isSnappedCenterX,
-                isSnappedCenterY = uiState.isSnappedCenterY,
-                onSelectLayer = viewModel::selectLayer,
-                onGestureStart = viewModel::onGestureStart,
-                onTransformGesture = viewModel::onTransformGesture,
-                onGestureEnd = viewModel::onGestureEnd,
-                onResetLayout = viewModel::resetLayout,
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            )
+                .fillMaxHeight()
+        )
 
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-            ) {
-                val activeTab = uiState.activeTab ?: StudioTab.EVENT
-                Column(modifier = Modifier.fillMaxSize()) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        StudioTab.entries.forEach { tab ->
-                            val selected = activeTab == tab
-                            Surface(
-                                onClick = {
-                                    if (uiState.activeTab != tab) viewModel.selectTab(tab)
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(44.dp)
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(
-                                        text = tab.titleText(),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    StudioInspectorContent(
-                        tab = activeTab,
-                        uiState = uiState,
-                        viewModel = viewModel,
-                        onPickPhoto = onPickPhoto,
-                        onOpenAiAppLauncher = onOpenAiAppLauncher,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            color = brand.glassSurfaceStrong,
+            border = BorderStroke(1.dp, brand.glassBorder),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight()
+        ) {
+            val activeTab = uiState.activeTab ?: StudioTab.EVENT
+            Column(modifier = Modifier.fillMaxSize()) {
+                StudioToolRibbon(
+                    activeTab = activeTab,
+                    onSelectTab = { tab ->
+                        if (uiState.activeTab != tab) viewModel.selectTab(tab)
+                    },
+                    modifier = Modifier.padding(12.dp)
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                StudioInspectorContent(
+                    tab = activeTab,
+                    uiState = uiState,
+                    viewModel = viewModel,
+                    onPickPhoto = onPickPhoto,
+                    onOpenAiAppLauncher = onOpenAiAppLauncher,
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
     }
 }
 
 @Composable
-private fun StudioTopBar(
-    dailyAutoUpdate: Boolean,
-    isCleanPreview: Boolean,
-    showLockClockOverlay: Boolean,
-    isApplying: Boolean,
-    onStatusClick: () -> Unit,
-    onToggleClockOverlay: () -> Unit,
-    onToggleCleanPreview: () -> Unit,
-    onApplyClick: () -> Unit,
+private fun StudioToolRibbon(
+    activeTab: StudioTab?,
+    onSelectTab: (StudioTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+    val brand = LocalDaymarkBrandColors.current
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = brand.glassSurface,
+        border = BorderStroke(1.dp, brand.glassBorder),
+        modifier = modifier.fillMaxWidth()
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Surface(
-                onClick = onStatusClick,
-                shape = RoundedCornerShape(999.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.testTag("midnight_status_pill")
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(6.dp)
-                            .clip(CircleShape)
-                            .background(if (dailyAutoUpdate) SageSuccess else MaterialTheme.colorScheme.onSurfaceVariant)
-                    )
-                    Text(
-                        text = if (dailyAutoUpdate) {
-                            stringResource(R.string.status_midnight_active)
-                        } else {
-                            stringResource(R.string.status_midnight_paused)
-                        },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-
         Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 5.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(
-                onClick = onToggleClockOverlay,
-                modifier = Modifier.testTag("toggle_lock_clock_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.AccessTime,
-                    contentDescription = stringResource(R.string.cd_toggle_lock_overlay),
-                    tint = if (showLockClockOverlay) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            IconButton(
-                onClick = onToggleCleanPreview,
-                modifier = Modifier.testTag("toggle_clean_preview_button")
-            ) {
-                Icon(
-                    imageVector = if (isCleanPreview) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                    contentDescription = stringResource(R.string.cd_toggle_preview_clean),
-                    tint = if (isCleanPreview) MaterialTheme.colorScheme.primary
-                    else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Button(
-                onClick = onApplyClick,
-                enabled = !isApplying,
-                shape = RoundedCornerShape(999.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                ),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                modifier = Modifier
-                    .height(40.dp)
-                    .testTag("top_apply_wallpaper_button")
-            ) {
-                if (isApplying) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(15.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                } else {
-                    Text(
-                        text = stringResource(R.string.action_apply),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-            }
+            StudioToolPill(
+                tab = StudioTab.EVENT,
+                icon = Icons.Rounded.Event,
+                label = stringResource(R.string.tab_event),
+                selected = activeTab == StudioTab.EVENT,
+                onClick = { onSelectTab(StudioTab.EVENT) },
+                modifier = Modifier.weight(1f)
+            )
+            StudioToolPill(
+                tab = StudioTab.PHOTO,
+                icon = Icons.Rounded.PhotoLibrary,
+                label = stringResource(R.string.tab_photo),
+                selected = activeTab == StudioTab.PHOTO,
+                onClick = { onSelectTab(StudioTab.PHOTO) },
+                modifier = Modifier.weight(1f)
+            )
+            StudioToolPill(
+                tab = StudioTab.STYLE,
+                icon = Icons.Rounded.Palette,
+                label = stringResource(R.string.tab_style),
+                selected = activeTab == StudioTab.STYLE,
+                onClick = { onSelectTab(StudioTab.STYLE) },
+                modifier = Modifier.weight(1f)
+            )
+            StudioToolPill(
+                tab = StudioTab.SCHEDULE,
+                icon = Icons.Rounded.Bedtime,
+                label = stringResource(R.string.tab_schedule),
+                selected = activeTab == StudioTab.SCHEDULE,
+                onClick = { onSelectTab(StudioTab.SCHEDULE) },
+                modifier = Modifier.weight(1f)
+            )
         }
+    }
+}
+
+@Composable
+private fun StudioToolPill(
+    tab: StudioTab,
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+    else MaterialTheme.colorScheme.onSurfaceVariant
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(13.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+        modifier = modifier.testTag("dock_tab_${tab.name.lowercase()}")
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (selected) MaterialTheme.colorScheme.primary else contentColor,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = contentColor,
+                maxLines = 1
+            )
+        }
+    }
+}
+
+@Composable
+private fun DaymarkBottomNavigationBar(
+    currentDestination: MainDestination,
+    onSelectDestination: (MainDestination) -> Unit
+) {
+    val brand = LocalDaymarkBrandColors.current
+    Surface(
+        color = brand.glassSurfaceStrong,
+        border = BorderStroke(0.8.dp, brand.glassBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        NavigationBar(
+            containerColor = Color.Transparent,
+            tonalElevation = 0.dp
+        ) {
+            NavigationBarItem(
+                selected = currentDestination == MainDestination.DASHBOARD,
+                onClick = { onSelectDestination(MainDestination.DASHBOARD) },
+                icon = {
+                    Icon(
+                        imageVector = if (currentDestination == MainDestination.DASHBOARD) {
+                            Icons.Rounded.Schedule
+                        } else {
+                            Icons.Outlined.Schedule
+                        },
+                        contentDescription = stringResource(R.string.nav_dashboard)
+                    )
+                },
+                label = { Text(stringResource(R.string.nav_dashboard), style = MaterialTheme.typography.labelMedium) },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                ),
+                modifier = Modifier.testTag("nav_item_dashboard")
+            )
+            NavigationBarItem(
+                selected = currentDestination == MainDestination.STUDIO,
+                onClick = { onSelectDestination(MainDestination.STUDIO) },
+                icon = {
+                    Icon(
+                        imageVector = if (currentDestination == MainDestination.STUDIO) {
+                            Icons.Rounded.Palette
+                        } else {
+                            Icons.Outlined.Palette
+                        },
+                        contentDescription = stringResource(R.string.nav_studio)
+                    )
+                },
+                label = { Text(stringResource(R.string.nav_studio), style = MaterialTheme.typography.labelMedium) },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                ),
+                modifier = Modifier.testTag("nav_item_studio")
+            )
+            NavigationBarItem(
+                selected = currentDestination == MainDestination.TEMPLATES,
+                onClick = { onSelectDestination(MainDestination.TEMPLATES) },
+                icon = {
+                    Icon(
+                        imageVector = if (currentDestination == MainDestination.TEMPLATES) {
+                            Icons.Rounded.GridView
+                        } else {
+                            Icons.Outlined.GridView
+                        },
+                        contentDescription = stringResource(R.string.nav_templates)
+                    )
+                },
+                label = { Text(stringResource(R.string.nav_templates), style = MaterialTheme.typography.labelMedium) },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                ),
+                modifier = Modifier.testTag("nav_item_templates")
+            )
+        }
+    }
+}
+
+@Composable
+private fun DaymarkNavigationRail(
+    currentDestination: MainDestination,
+    onSelectDestination: (MainDestination) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val brand = LocalDaymarkBrandColors.current
+    NavigationRail(
+        containerColor = brand.glassSurfaceStrong,
+        modifier = modifier
+    ) {
+        Spacer(modifier = Modifier.height(12.dp))
+        NavigationRailItem(
+            selected = currentDestination == MainDestination.DASHBOARD,
+            onClick = { onSelectDestination(MainDestination.DASHBOARD) },
+            icon = {
+                Icon(
+                    imageVector = if (currentDestination == MainDestination.DASHBOARD) {
+                        Icons.Rounded.Schedule
+                    } else {
+                        Icons.Outlined.Schedule
+                    },
+                    contentDescription = stringResource(R.string.nav_dashboard)
+                )
+            },
+            label = { Text(stringResource(R.string.nav_dashboard), style = MaterialTheme.typography.labelMedium) },
+            colors = NavigationRailItemDefaults.colors(
+                selectedIconColor = MaterialTheme.colorScheme.primary,
+                selectedTextColor = MaterialTheme.colorScheme.primary,
+                indicatorColor = MaterialTheme.colorScheme.primaryContainer
+            ),
+            modifier = Modifier.testTag("rail_item_dashboard")
+        )
+        NavigationRailItem(
+            selected = currentDestination == MainDestination.STUDIO,
+            onClick = { onSelectDestination(MainDestination.STUDIO) },
+            icon = {
+                Icon(
+                    imageVector = if (currentDestination == MainDestination.STUDIO) {
+                        Icons.Rounded.Palette
+                    } else {
+                        Icons.Outlined.Palette
+                    },
+                    contentDescription = stringResource(R.string.nav_studio)
+                )
+            },
+            label = { Text(stringResource(R.string.nav_studio), style = MaterialTheme.typography.labelMedium) },
+            colors = NavigationRailItemDefaults.colors(
+                selectedIconColor = MaterialTheme.colorScheme.primary,
+                selectedTextColor = MaterialTheme.colorScheme.primary,
+                indicatorColor = MaterialTheme.colorScheme.primaryContainer
+            ),
+            modifier = Modifier.testTag("rail_item_studio")
+        )
+        NavigationRailItem(
+            selected = currentDestination == MainDestination.TEMPLATES,
+            onClick = { onSelectDestination(MainDestination.TEMPLATES) },
+            icon = {
+                Icon(
+                    imageVector = if (currentDestination == MainDestination.TEMPLATES) {
+                        Icons.Rounded.GridView
+                    } else {
+                        Icons.Outlined.GridView
+                    },
+                    contentDescription = stringResource(R.string.nav_templates)
+                )
+            },
+            label = { Text(stringResource(R.string.nav_templates), style = MaterialTheme.typography.labelMedium) },
+            colors = NavigationRailItemDefaults.colors(
+                selectedIconColor = MaterialTheme.colorScheme.primary,
+                selectedTextColor = MaterialTheme.colorScheme.primary,
+                indicatorColor = MaterialTheme.colorScheme.primaryContainer
+            ),
+            modifier = Modifier.testTag("rail_item_templates")
+        )
     }
 }
 
@@ -668,104 +997,6 @@ private fun StudioInspectorContent(
             onDailyAutoUpdateChange = viewModel::setDailyAutoUpdate,
             onApplyNow = viewModel::applyWallpaperNow,
             modifier = modifier
-        )
-    }
-}
-
-@Composable
-private fun StudioBottomDock(
-    activeTab: StudioTab?,
-    onSelectTab: (StudioTab) -> Unit
-) {
-    Surface(
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 10.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            DockToolItem(
-                tab = StudioTab.EVENT,
-                icon = Icons.Rounded.Event,
-                label = stringResource(R.string.tab_event),
-                selected = activeTab == StudioTab.EVENT,
-                onClick = { onSelectTab(StudioTab.EVENT) },
-                modifier = Modifier.weight(1f)
-            )
-            DockToolItem(
-                tab = StudioTab.PHOTO,
-                icon = Icons.Rounded.PhotoLibrary,
-                label = stringResource(R.string.tab_photo),
-                selected = activeTab == StudioTab.PHOTO,
-                onClick = { onSelectTab(StudioTab.PHOTO) },
-                modifier = Modifier.weight(1f)
-            )
-            DockToolItem(
-                tab = StudioTab.STYLE,
-                icon = Icons.Rounded.Palette,
-                label = stringResource(R.string.tab_style),
-                selected = activeTab == StudioTab.STYLE,
-                onClick = { onSelectTab(StudioTab.STYLE) },
-                modifier = Modifier.weight(1f)
-            )
-            DockToolItem(
-                tab = StudioTab.SCHEDULE,
-                icon = Icons.Rounded.Bedtime,
-                label = stringResource(R.string.tab_schedule),
-                selected = activeTab == StudioTab.SCHEDULE,
-                onClick = { onSelectTab(StudioTab.SCHEDULE) },
-                modifier = Modifier.weight(1f)
-            )
-        }
-    }
-}
-
-@Composable
-private fun DockToolItem(
-    tab: StudioTab,
-    icon: ImageVector,
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val contentColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick)
-            .padding(vertical = 6.dp)
-            .testTag("dock_tab_${tab.name.lowercase()}"),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(999.dp))
-                .background(
-                    if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
-                )
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = label,
-                tint = contentColor,
-                modifier = Modifier.size(21.dp)
-            )
-        }
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = contentColor
         )
     }
 }

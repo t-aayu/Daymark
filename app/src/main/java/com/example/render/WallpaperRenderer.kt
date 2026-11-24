@@ -83,21 +83,13 @@ object WallpaperRenderer {
         val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
 
-        // 1. Background image (center-crop)
+        // 1. Background image (center-crop) or procedural Daymark gradient/abstract backdrop
         val bgBitmap = decodeBackgroundBitmap(context, config, width, height)
         if (bgBitmap != null) {
             drawCenterCropped(canvas, bgBitmap, width.toFloat(), height.toFloat())
             bgBitmap.recycle()
         } else {
-            val fallbackPaint = Paint().apply {
-                shader = LinearGradient(
-                    0f, 0f, 0f, height.toFloat(),
-                    intArrayOf(Color.parseColor("#111629"), Color.parseColor("#1D2338"), Color.parseColor("#2E2326")),
-                    null,
-                    Shader.TileMode.CLAMP
-                )
-            }
-            canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), fallbackPaint)
+            drawProceduralBackdrop(canvas, config.backdropPreset, width.toFloat(), height.toFloat())
         }
 
         // 2. Scrim dimming + subtle atmospheric vignette
@@ -391,6 +383,27 @@ object WallpaperRenderer {
                 canvas.drawRoundRect(rect, 8f, 8f, borderPaint)
             }
 
+            DesignStyle.TIME_RING -> {
+                val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.argb(if (isCountBlock) 82 else 68, 8, 22, 46)
+                }
+                val outerRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    this.style = Paint.Style.STROKE
+                    strokeWidth = if (isCountBlock) 3.2f else 2.2f
+                    color = Color.argb(145, 121, 227, 232)
+                }
+                val pillRadius = min(rect.width(), rect.height()) / 2f
+                canvas.drawRoundRect(rect, pillRadius, pillRadius, fillPaint)
+                canvas.drawRoundRect(rect, pillRadius, pillRadius, outerRingPaint)
+
+                if (isCountBlock) {
+                    val accentDot = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = accentColor
+                    }
+                    canvas.drawCircle(rect.centerX(), rect.top, 6f, accentDot)
+                }
+            }
+
             DesignStyle.BOLD_POSTER -> {
                 val plaqueFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                     color = Color.argb(220, 14, 16, 24)
@@ -407,6 +420,56 @@ object WallpaperRenderer {
                     rect.bottom - cornerRadius * 0.25f
                 )
                 canvas.drawRoundRect(barRect, edgeWidth / 2f, edgeWidth / 2f, accentEdge)
+            }
+        }
+    }
+
+    private fun drawProceduralBackdrop(
+        canvas: Canvas,
+        preset: BackdropPreset,
+        width: Float,
+        height: Float
+    ) {
+        val startColor = preset.gradientStartArgb.toInt()
+        val midColor = preset.gradientMidArgb.toInt()
+        val endColor = preset.gradientEndArgb.toInt()
+
+        val basePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = LinearGradient(
+                0f, 0f, width * 0.85f, height,
+                intArrayOf(startColor, midColor, endColor),
+                floatArrayOf(0f, 0.52f, 1f),
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(0f, 0f, width, height, basePaint)
+
+        // Subtle luminous orb near upper-center for depth
+        val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            shader = android.graphics.RadialGradient(
+                width * 0.78f,
+                height * 0.22f,
+                width * 0.85f,
+                intArrayOf(Color.argb(72, 121, 227, 232), Color.TRANSPARENT),
+                null,
+                Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawRect(0f, 0f, width, height, glowPaint)
+
+        if (preset.hasAbstractTimeArcs) {
+            val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = (width * 0.0032f).coerceAtLeast(2.5f)
+                color = Color.argb(46, 255, 255, 255)
+            }
+            val cx = width * 0.5f
+            val cy = height * 0.43f
+            listOf(0.24f, 0.38f, 0.54f, 0.72f).forEachIndexed { idx, factor ->
+                ringPaint.alpha = (54 - idx * 10).coerceAtLeast(18)
+                val r = width * factor
+                val oval = RectF(cx - r, cy - r, cx + r, cy + r)
+                canvas.drawArc(oval, -60f + idx * 35f, 255f, false, ringPaint)
             }
         }
     }
@@ -446,7 +509,7 @@ object WallpaperRenderer {
                 return BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
             }
         }
-        val resId = config.backdropPreset.drawableResId ?: BackdropPreset.ALPINE_DUSK.drawableResId ?: return null
+        val resId = config.backdropPreset.drawableResId ?: return null
         val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeResource(context.resources, resId, opts)
         val decodeOpts = BitmapFactory.Options().apply {

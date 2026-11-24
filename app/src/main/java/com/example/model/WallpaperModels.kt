@@ -30,41 +30,41 @@ enum class WallpaperFont(
     val countScaleMultiplier: Float = 1.0f,
     val letterSpacingEm: Float = 0.0f
 ) {
-    PLAYFAIR(
-        displayName = "Playfair",
-        sampleGlyph = "37",
-        fontResId = R.font.playfair_display,
-        composeFamily = PlayfairDisplayFamily,
-        countScaleMultiplier = 1.05f,
-        letterSpacingEm = -0.02f
-    ),
     SPACE_GROTESK(
         displayName = "Space",
-        sampleGlyph = "37",
+        sampleGlyph = "14",
         fontResId = R.font.space_grotesk,
         composeFamily = SpaceGroteskFamily,
         countScaleMultiplier = 1.0f,
         letterSpacingEm = -0.03f
     ),
-    BEBAS_NEUE(
-        displayName = "Bebas",
-        sampleGlyph = "37",
-        fontResId = R.font.bebas_neue,
-        composeFamily = BebasNeueFamily,
-        countScaleMultiplier = 1.24f,
-        letterSpacingEm = 0.04f
-    ),
     PLUS_JAKARTA(
         displayName = "Jakarta",
-        sampleGlyph = "37",
+        sampleGlyph = "14",
         fontResId = R.font.plus_jakarta_sans,
         composeFamily = PlusJakartaSansFamily,
         countScaleMultiplier = 0.96f,
         letterSpacingEm = -0.01f
     ),
+    PLAYFAIR(
+        displayName = "Playfair",
+        sampleGlyph = "14",
+        fontResId = R.font.playfair_display,
+        composeFamily = PlayfairDisplayFamily,
+        countScaleMultiplier = 1.05f,
+        letterSpacingEm = -0.02f
+    ),
+    BEBAS_NEUE(
+        displayName = "Bebas",
+        sampleGlyph = "14",
+        fontResId = R.font.bebas_neue,
+        composeFamily = BebasNeueFamily,
+        countScaleMultiplier = 1.24f,
+        letterSpacingEm = 0.04f
+    ),
     JETBRAINS_MONO(
         displayName = "Mono",
-        sampleGlyph = "37",
+        sampleGlyph = "14",
         fontResId = R.font.jetbrains_mono,
         composeFamily = JetBrainsMonoFamily,
         countScaleMultiplier = 0.90f,
@@ -72,7 +72,7 @@ enum class WallpaperFont(
     ),
     CAVEAT(
         displayName = "Caveat",
-        sampleGlyph = "37",
+        sampleGlyph = "14",
         fontResId = R.font.caveat,
         composeFamily = CaveatFamily,
         countScaleMultiplier = 1.22f,
@@ -83,6 +83,7 @@ enum class WallpaperFont(
 enum class DesignStyle(val displayName: String, val subtitle: String) {
     MINIMAL("Minimal", "Airy type with soft shadow"),
     GLASS_PILL("Glass Pill", "Frosted translucent badge"),
+    TIME_RING("Time Ring", "Minimal orbital clock motif"),
     EDITORIAL("Editorial", "Hairline frame & divider"),
     BOLD_POSTER("Poster", "High-contrast dark plaque"),
     PROGRESS_CARD("Progress", "Glass card with timeline bar")
@@ -92,6 +93,23 @@ enum class WallpaperTarget(val displayName: String) {
     HOME("Home"),
     LOCK("Lock"),
     BOTH("Both")
+}
+
+enum class ThemeMode(val displayName: String) {
+    DARK("Dark"),
+    LIGHT("Light"),
+    SYSTEM("System")
+}
+
+enum class AppAccent(
+    val displayName: String,
+    val previewColorArgb: Long
+) {
+    DAYMARK_BLUE("Daymark Blue", 0xFF1769C2L),
+    DEEP_TEAL("Deep Teal", 0xFF0F766EL),
+    SLATE_BLUE("Slate Blue", 0xFF4A6994L),
+    FOREST_SAGE("Forest Sage", 0xFF3E7356L),
+    WARM_TERRACOTTA("Warm Terracotta", 0xFFC85D3EL)
 }
 
 enum class TextAlignOption(val displayName: String) {
@@ -108,12 +126,165 @@ enum class EditableLayer {
 
 enum class BackdropPreset(
     val displayName: String,
-    @DrawableRes val drawableResId: Int?
+    @DrawableRes val drawableResId: Int?,
+    val gradientStartArgb: Long = 0xFF1053A5L,
+    val gradientMidArgb: Long = 0xFF1769C2L,
+    val gradientEndArgb: Long = 0xFF00B8C9L,
+    val hasAbstractTimeArcs: Boolean = false
 ) {
+    DAYMARK_HORIZON(
+        displayName = "Cobalt Cyan",
+        drawableResId = null,
+        gradientStartArgb = 0xFF1053A5L,
+        gradientMidArgb = 0xFF1769C2L,
+        gradientEndArgb = 0xFF00B8C9L
+    ),
+    MIDNIGHT_AURORA(
+        displayName = "Midnight",
+        drawableResId = null,
+        gradientStartArgb = 0xFF050B16L,
+        gradientMidArgb = 0xFF0D2142L,
+        gradientEndArgb = 0xFF074C66L
+    ),
+    TIME_RINGS(
+        displayName = "Time Rings",
+        drawableResId = null,
+        gradientStartArgb = 0xFF0B2552L,
+        gradientMidArgb = 0xFF135EAEL,
+        gradientEndArgb = 0xFF00A7BBL,
+        hasAbstractTimeArcs = true
+    ),
+    NOCTURNE_SLATE(
+        displayName = "Nocturne",
+        drawableResId = null,
+        gradientStartArgb = 0xFF080D18L,
+        gradientMidArgb = 0xFF121C30L,
+        gradientEndArgb = 0xFF192B47L
+    ),
     ALPINE_DUSK("Alpine Dusk", R.drawable.img_wall_alpine_dusk_1795241238800),
     TERRACOTTA_DUNES("Terracotta", R.drawable.img_wall_terracotta_dunes_1795241239187),
     MIDNIGHT_OCEAN("Moon Ocean", R.drawable.img_wall_midnight_ocean_1795241238727),
     CUSTOM("Custom", null)
+}
+
+enum class TemplateCategory(val displayName: String) {
+    ALL("All"),
+    MINIMAL("Minimal"),
+    GRADIENT("Gradient"),
+    MIDNIGHT("Midnight"),
+    TYPOGRAPHY("Typography"),
+    CLOCK("Clock"),
+    ABSTRACT("Abstract")
+}
+
+data class WallpaperTemplate(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val category: TemplateCategory,
+    val backdropPreset: BackdropPreset,
+    val designStyle: DesignStyle,
+    val font: WallpaperFont,
+    val textColorArgb: Long,
+    val scrimAlpha: Float,
+    val isUppercase: Boolean = false,
+    val showProgressBar: Boolean = false,
+    val showDateSubtitle: Boolean = true
+)
+
+object CuratedWallpaperTemplates {
+    val all: List<WallpaperTemplate> = listOf(
+        WallpaperTemplate(
+            id = "daymark_signature",
+            title = "Daymark Signature",
+            subtitle = "Cobalt-to-cyan icon gradient",
+            category = TemplateCategory.GRADIENT,
+            backdropPreset = BackdropPreset.DAYMARK_HORIZON,
+            designStyle = DesignStyle.MINIMAL,
+            font = WallpaperFont.SPACE_GROTESK,
+            textColorArgb = 0xFFFFFFFFL,
+            scrimAlpha = 0.06f
+        ),
+        WallpaperTemplate(
+            id = "midnight_glass",
+            title = "Midnight Glass",
+            subtitle = "Deep navy with frosted pill",
+            category = TemplateCategory.MIDNIGHT,
+            backdropPreset = BackdropPreset.MIDNIGHT_AURORA,
+            designStyle = DesignStyle.GLASS_PILL,
+            font = WallpaperFont.PLUS_JAKARTA,
+            textColorArgb = 0xFFFFFFFFL,
+            scrimAlpha = 0.12f
+        ),
+        WallpaperTemplate(
+            id = "orbital_clock",
+            title = "Orbital Clock",
+            subtitle = "Minimal time-ring framing",
+            category = TemplateCategory.CLOCK,
+            backdropPreset = BackdropPreset.TIME_RINGS,
+            designStyle = DesignStyle.TIME_RING,
+            font = WallpaperFont.SPACE_GROTESK,
+            textColorArgb = 0xFFFFFFFFL,
+            scrimAlpha = 0.08f
+        ),
+        WallpaperTemplate(
+            id = "quiet_nocturne",
+            title = "Quiet Nocturne",
+            subtitle = "Pure minimalist countdown",
+            category = TemplateCategory.MINIMAL,
+            backdropPreset = BackdropPreset.NOCTURNE_SLATE,
+            designStyle = DesignStyle.MINIMAL,
+            font = WallpaperFont.JETBRAINS_MONO,
+            textColorArgb = 0xFF79E3E8L,
+            scrimAlpha = 0.08f
+        ),
+        WallpaperTemplate(
+            id = "editorial_serif",
+            title = "Editorial Serif",
+            subtitle = "Hairline rule & classic serif",
+            category = TemplateCategory.TYPOGRAPHY,
+            backdropPreset = BackdropPreset.ALPINE_DUSK,
+            designStyle = DesignStyle.EDITORIAL,
+            font = WallpaperFont.PLAYFAIR,
+            textColorArgb = 0xFFFDFBF7L,
+            scrimAlpha = 0.22f
+        ),
+        WallpaperTemplate(
+            id = "bold_poster",
+            title = "Display Poster",
+            subtitle = "Tall display numerals & plaque",
+            category = TemplateCategory.TYPOGRAPHY,
+            backdropPreset = BackdropPreset.TERRACOTTA_DUNES,
+            designStyle = DesignStyle.BOLD_POSTER,
+            font = WallpaperFont.BEBAS_NEUE,
+            textColorArgb = 0xFFFFFFFFL,
+            scrimAlpha = 0.18f,
+            isUppercase = true
+        ),
+        WallpaperTemplate(
+            id = "horizon_progress",
+            title = "Journey Glass",
+            subtitle = "Translucent card with progress",
+            category = TemplateCategory.ABSTRACT,
+            backdropPreset = BackdropPreset.TIME_RINGS,
+            designStyle = DesignStyle.PROGRESS_CARD,
+            font = WallpaperFont.PLUS_JAKARTA,
+            textColorArgb = 0xFFFFFFFFL,
+            scrimAlpha = 0.10f,
+            showProgressBar = true
+        ),
+        WallpaperTemplate(
+            id = "moon_ocean",
+            title = "Moonlit Tide",
+            subtitle = "Calm ocean horizon at dusk",
+            category = TemplateCategory.MIDNIGHT,
+            backdropPreset = BackdropPreset.MIDNIGHT_OCEAN,
+            designStyle = DesignStyle.GLASS_PILL,
+            font = WallpaperFont.SPACE_GROTESK,
+            textColorArgb = 0xFFFFFFFFL,
+            scrimAlpha = 0.16f
+        )
+    )
 }
 
 data class ElementTransform(
@@ -138,13 +309,13 @@ data class WallpaperConfig(
     val targetEpochDay: Long = EpochDayUtil.todayEpochDay() + 37L,
     val showDateSubtitle: Boolean = true,
     val showProgressBar: Boolean = false,
-    val backdropPreset: BackdropPreset = BackdropPreset.ALPINE_DUSK,
+    val backdropPreset: BackdropPreset = BackdropPreset.DAYMARK_HORIZON,
     val customPhotoPath: String? = null,
-    val scrimAlpha: Float = 0.16f,
-    val font: WallpaperFont = WallpaperFont.PLAYFAIR,
+    val scrimAlpha: Float = 0.10f,
+    val font: WallpaperFont = WallpaperFont.SPACE_GROTESK,
     val designStyle: DesignStyle = DesignStyle.MINIMAL,
-    val textColorArgb: Long = 0xFFFDFBF7L,
-    val accentColorArgb: Long = 0xFFF5A623L,
+    val textColorArgb: Long = 0xFFFFFFFFL,
+    val accentColorArgb: Long = 0xFF00B8C9L,
     val textAlign: TextAlignOption = TextAlignOption.CENTER,
     val hasDropShadow: Boolean = true,
     val isUppercase: Boolean = false,
@@ -164,7 +335,10 @@ data class WallpaperConfig(
     val wallpaperTarget: WallpaperTarget = WallpaperTarget.BOTH,
     val dailyAutoUpdate: Boolean = true,
     val lastAppliedTimestampMs: Long = 0L,
-    val lastAppliedEpochDay: Long = -1L
+    val lastAppliedEpochDay: Long = -1L,
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val appAccent: AppAccent = AppAccent.DAYMARK_BLUE,
+    val useDynamicColor: Boolean = false
 )
 
 data class ComputedCountdown(
@@ -173,6 +347,15 @@ data class ComputedCountdown(
     val eventLineText: String,
     val dateSubtitleText: String,
     val progressFraction: Float
+)
+
+data class MidnightClockSnapshot(
+    val hoursRemaining: Int,
+    val minutesRemaining: Int,
+    val secondsRemaining: Int,
+    val dayElapsedFraction: Float,
+    val formattedTodayDate: String,
+    val shortRemainingLabel: String
 )
 
 /**
@@ -234,6 +417,39 @@ object EpochDayUtil {
         val hours = totalMinutes / 60L
         val minutes = totalMinutes % 60L
         return if (hours > 0) "${hours}h ${minutes}m" else "${minutes}m"
+    }
+
+    fun currentMidnightSnapshot(nowCal: Calendar = Calendar.getInstance()): MidnightClockSnapshot {
+        val startOfDay = (nowCal.clone() as Calendar).apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val nextMidnight = (startOfDay.clone() as Calendar).apply {
+            add(Calendar.DAY_OF_YEAR, 1)
+        }
+        val nowMs = nowCal.timeInMillis
+        val totalDayMs = (nextMidnight.timeInMillis - startOfDay.timeInMillis).coerceAtLeast(1L)
+        val elapsedMs = (nowMs - startOfDay.timeInMillis).coerceIn(0L, totalDayMs)
+        val remainingMs = (nextMidnight.timeInMillis - nowMs).coerceAtLeast(0L)
+
+        val totalSeconds = (remainingMs / 1000L).toInt()
+        val hours = (totalSeconds / 3600).coerceIn(0, 23)
+        val minutes = ((totalSeconds % 3600) / 60).coerceIn(0, 59)
+        val seconds = (totalSeconds % 60).coerceIn(0, 59)
+
+        val dateFmt = SimpleDateFormat("EEE, MMM d", Locale.getDefault())
+        val shortLabel = if (hours > 0) "${hours}h ${minutes}m" else "${minutes}m"
+
+        return MidnightClockSnapshot(
+            hoursRemaining = hours,
+            minutesRemaining = minutes,
+            secondsRemaining = seconds,
+            dayElapsedFraction = (elapsedMs.toFloat() / totalDayMs.toFloat()).coerceIn(0f, 1f),
+            formattedTodayDate = dateFmt.format(nowCal.time),
+            shortRemainingLabel = shortLabel
+        )
     }
 
     fun compute(config: WallpaperConfig, todayEpochDay: Long = todayEpochDay()): ComputedCountdown {

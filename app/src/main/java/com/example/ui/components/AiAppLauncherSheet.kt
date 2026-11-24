@@ -90,10 +90,12 @@ fun AiAppLauncherSheet(
         )
     }
 
+    val brand = com.example.ui.theme.LocalDaymarkBrandColors.current
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
+        containerColor = brand.glassSurfaceStrong,
         contentColor = MaterialTheme.colorScheme.onSurface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
     ) {

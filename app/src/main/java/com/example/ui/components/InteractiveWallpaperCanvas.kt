@@ -87,7 +87,6 @@ import com.example.model.EpochDayUtil
 import com.example.model.TextAlignOption
 import com.example.model.WallpaperConfig
 import com.example.render.WallpaperDesignMetrics
-import com.example.ui.theme.AmberGold
 import com.example.ui.theme.SpaceGroteskFamily
 import java.io.File
 import java.text.SimpleDateFormat
@@ -100,6 +99,7 @@ import kotlin.math.roundToInt
 @Composable
 fun InteractiveWallpaperStage(
     config: WallpaperConfig,
+    todayEpochDay: Long,
     selectedLayer: EditableLayer,
     isCleanPreview: Boolean,
     showLockClockOverlay: Boolean,
@@ -141,6 +141,7 @@ fun InteractiveWallpaperStage(
 
             WallpaperCanvasFrame(
                 config = config,
+                todayEpochDay = todayEpochDay,
                 selectedLayer = selectedLayer,
                 isCleanPreview = isCleanPreview,
                 showLockClockOverlay = showLockClockOverlay,
@@ -289,6 +290,7 @@ private fun LayerChip(
 @Composable
 private fun WallpaperCanvasFrame(
     config: WallpaperConfig,
+    todayEpochDay: Long,
     selectedLayer: EditableLayer,
     isCleanPreview: Boolean,
     showLockClockOverlay: Boolean,
@@ -305,6 +307,7 @@ private fun WallpaperCanvasFrame(
     val latestOnTransform by rememberUpdatedState(onTransformGesture)
     val latestOnEnd by rememberUpdatedState(onGestureEnd)
     val haptic = LocalHapticFeedback.current
+    val guideColor = MaterialTheme.colorScheme.primary
 
     LaunchedEffect(isSnappedCenterX, isSnappedCenterY) {
         if (isSnappedCenterX || isSnappedCenterY) {
@@ -318,9 +321,10 @@ private fun WallpaperCanvasFrame(
         config.countDirection,
         config.countFromEpochDay,
         config.targetEpochDay,
-        config.isUppercase
+        config.isUppercase,
+        todayEpochDay
     ) {
-        EpochDayUtil.compute(config)
+        EpochDayUtil.compute(config, todayEpochDay = todayEpochDay)
     }
 
     val outerCorner = 28.dp
@@ -478,7 +482,7 @@ private fun WallpaperCanvasFrame(
                     val dash = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
                     if (isSnappedCenterX) {
                         drawLine(
-                            color = AmberGold.copy(alpha = 0.85f),
+                            color = guideColor.copy(alpha = 0.88f),
                             start = Offset(size.width / 2f, 0f),
                             end = Offset(size.width / 2f, size.height),
                             strokeWidth = 2f,
@@ -487,7 +491,7 @@ private fun WallpaperCanvasFrame(
                     }
                     if (isSnappedCenterY) {
                         drawLine(
-                            color = AmberGold.copy(alpha = 0.85f),
+                            color = guideColor.copy(alpha = 0.88f),
                             start = Offset(0f, size.height / 2f),
                             end = Offset(size.width, size.height / 2f),
                             strokeWidth = 2f,
@@ -551,26 +555,82 @@ private fun WallpaperCanvasFrame(
 }
 
 @Composable
-private fun WallpaperBackgroundLayer(config: WallpaperConfig) {
-    if (config.backdropPreset == BackdropPreset.CUSTOM && !config.customPhotoPath.isNullOrBlank()) {
-        val photoFile = remember(config.customPhotoPath) { File(config.customPhotoPath) }
+fun WallpaperBackgroundLayer(
+    config: WallpaperConfig,
+    modifier: Modifier = Modifier
+) {
+    WallpaperPresetBackground(
+        preset = config.backdropPreset,
+        customPhotoPath = config.customPhotoPath,
+        modifier = modifier
+    )
+}
+
+@Composable
+fun WallpaperPresetBackground(
+    preset: BackdropPreset,
+    customPhotoPath: String? = null,
+    modifier: Modifier = Modifier
+) {
+    if (preset == BackdropPreset.CUSTOM && !customPhotoPath.isNullOrBlank()) {
+        val photoFile = remember(customPhotoPath) { File(customPhotoPath) }
         if (photoFile.exists()) {
             AsyncImage(
                 model = photoFile,
                 contentDescription = stringResource(R.string.backdrop_custom),
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize()
+                modifier = modifier.fillMaxSize()
             )
             return
         }
     }
-    val resId = config.backdropPreset.drawableResId ?: BackdropPreset.ALPINE_DUSK.drawableResId!!
-    Image(
-        painter = painterResource(id = resId),
-        contentDescription = config.backdropPreset.displayName,
-        contentScale = ContentScale.Crop,
-        modifier = Modifier.fillMaxSize()
-    )
+
+    val resId = preset.drawableResId
+    if (resId != null) {
+        Image(
+            painter = painterResource(id = resId),
+            contentDescription = preset.displayName,
+            contentScale = ContentScale.Crop,
+            modifier = modifier.fillMaxSize()
+        )
+    } else {
+        val start = Color(preset.gradientStartArgb)
+        val mid = Color(preset.gradientMidArgb)
+        val end = Color(preset.gradientEndArgb)
+        Canvas(modifier = modifier.fillMaxSize()) {
+            drawRect(
+                brush = Brush.linearGradient(
+                    colors = listOf(start, mid, end),
+                    start = Offset.Zero,
+                    end = Offset(size.width * 0.85f, size.height)
+                )
+            )
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0x4879E3E8), Color.Transparent),
+                    center = Offset(size.width * 0.78f, size.height * 0.22f),
+                    radius = size.width * 0.85f
+                )
+            )
+            if (preset.hasAbstractTimeArcs) {
+                val cx = size.width * 0.5f
+                val cy = size.height * 0.43f
+                val strokeW = (size.width * 0.0038f).coerceAtLeast(1.2.dp.toPx())
+                listOf(0.24f, 0.38f, 0.54f, 0.72f).forEachIndexed { idx, factor ->
+                    val r = size.width * factor
+                    drawArc(
+                        color = Color.White.copy(alpha = (0.22f - idx * 0.04f).coerceAtLeast(0.07f)),
+                        startAngle = -60f + idx * 35f,
+                        sweepAngle = 255f,
+                        useCenter = false,
+                        topLeft = Offset(cx - r, cy - r),
+                        size = Size(r * 2f, r * 2f),
+                        style = Stroke(width = strokeW)
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -620,6 +680,8 @@ private fun PositionedCanvasElement(
     content: @Composable () -> Unit
 ) {
     val clamped = transform.clamped()
+    val selectionAccent = MaterialTheme.colorScheme.primary
+    val onSelectionAccent = MaterialTheme.colorScheme.onPrimary
     Box(
         modifier = Modifier
             .layout { measurable, constraints ->
@@ -647,7 +709,7 @@ private fun PositionedCanvasElement(
                     if (isSelected) {
                         val dash = PathEffect.dashPathEffect(floatArrayOf(9f, 7f), 0f)
                         drawRoundRect(
-                            color = AmberGold.copy(alpha = 0.88f),
+                            color = selectionAccent.copy(alpha = 0.90f),
                             cornerRadius = CornerRadius(12f, 12f),
                             style = Stroke(width = 1.6.dp.toPx(), pathEffect = dash)
                         )
@@ -659,7 +721,7 @@ private fun PositionedCanvasElement(
                             Offset(size.width, size.height)
                         )
                         corners.forEach { corner ->
-                            drawCircle(color = AmberGold, radius = r, center = corner)
+                            drawCircle(color = selectionAccent, radius = r, center = corner)
                         }
                     }
                 }
@@ -673,13 +735,13 @@ private fun PositionedCanvasElement(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .offset { IntOffset(x = 8, y = -22) }
-                    .background(AmberGold, RoundedCornerShape(999.dp))
+                    .background(selectionAccent, RoundedCornerShape(999.dp))
                     .padding(horizontal = 6.dp, vertical = 1.dp)
             ) {
                 Text(
                     text = badgeLabel,
                     style = MaterialTheme.typography.labelSmall,
-                    color = Color(0xFF1A1102),
+                    color = onSelectionAccent,
                     fontSize = 8.sp
                 )
             }
@@ -868,6 +930,28 @@ private fun StyledBackdropBox(
                 .clip(RoundedCornerShape(3.dp))
                 .background(Color(0xFF0C0E14).copy(alpha = 0.20f))
                 .border(1.dp, Color(0xFFF6F4EE).copy(alpha = 0.50f), RoundedCornerShape(3.dp))
+        ) {
+            content()
+        }
+
+        DesignStyle.TIME_RING -> Box(
+            modifier = modifier
+                .clip(CircleShape)
+                .background(Color(0xFF08162E).copy(alpha = if (isCountBlock) 0.34f else 0.28f))
+                .border(
+                    width = if (isCountBlock) 1.4.dp else 1.dp,
+                    color = Color(0xFF79E3E8).copy(alpha = 0.58f),
+                    shape = CircleShape
+                )
+                .drawBehind {
+                    if (isCountBlock) {
+                        drawCircle(
+                            color = accentColor,
+                            radius = 2.5.dp.toPx(),
+                            center = Offset(size.width / 2f, 0f)
+                        )
+                    }
+                }
         ) {
             content()
         }

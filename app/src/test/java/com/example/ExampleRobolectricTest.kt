@@ -116,11 +116,30 @@ class ExampleRobolectricTest {
             assertNotNull(updated)
             assertEquals(startDay + 60L, updated?.targetEpochDay)
 
-            // Delete event
+            // Delete event and verify Room remains empty (no default auto-recreation)
             repo.deleteEventById(insertedId)
             assertTrue(repo.allEvents.first().isEmpty())
         } finally {
             db.close()
         }
+    }
+
+    @Test
+    fun `resuming at a later date recalculates remaining days accurately`() {
+        val pausedDay = 20_100L
+        val targetDay = pausedDay + 20L
+        val resumedDay = pausedDay + 8L
+        val config = WallpaperConfig(
+            eventTitle = "Conference",
+            phrasePrefix = "to",
+            countDirection = CountDirection.COUNTDOWN_TO,
+            countFromEpochDay = pausedDay,
+            targetEpochDay = targetDay
+        )
+        val beforePause = EpochDayUtil.compute(config, todayEpochDay = pausedDay)
+        val afterResume = EpochDayUtil.compute(config, todayEpochDay = resumedDay)
+        assertEquals(20L, beforePause.daysCount)
+        assertEquals(12L, afterResume.daysCount)
+        assertEquals("12 days", afterResume.primaryCountText)
     }
 }

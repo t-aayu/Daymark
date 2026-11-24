@@ -672,6 +672,10 @@ fun PhotoEditorPanel(
         val presets = remember(hasCustomPhoto) {
             buildList {
                 if (hasCustomPhoto) add(BackdropPreset.CUSTOM)
+                add(BackdropPreset.DAYMARK_HORIZON)
+                add(BackdropPreset.MIDNIGHT_AURORA)
+                add(BackdropPreset.TIME_RINGS)
+                add(BackdropPreset.NOCTURNE_SLATE)
                 add(BackdropPreset.ALPINE_DUSK)
                 add(BackdropPreset.TERRACOTTA_DUNES)
                 add(BackdropPreset.MIDNIGHT_OCEAN)
@@ -751,22 +755,11 @@ private fun BackdropThumbnailCard(
                     shape = RoundedCornerShape(14.dp)
                 )
         ) {
-            if (preset == BackdropPreset.CUSTOM && !customPhotoPath.isNullOrBlank()) {
-                AsyncImage(
-                    model = File(customPhotoPath),
-                    contentDescription = preset.displayName,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            } else {
-                val resId = preset.drawableResId ?: BackdropPreset.ALPINE_DUSK.drawableResId!!
-                Image(
-                    painter = painterResource(resId),
-                    contentDescription = preset.displayName,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-            }
+            WallpaperPresetBackground(
+                preset = preset,
+                customPhotoPath = customPhotoPath,
+                modifier = Modifier.fillMaxSize()
+            )
             if (selected) {
                 Box(
                     modifier = Modifier

@@ -130,4 +130,58 @@
     <string name="msg_event_deleted">Saved event removed</string>
     <string name="msg_new_event_started">Started a new countdown event</string>
     <string name="cd_delete_saved_event">Delete saved countdown event</string>
+
+    <!-- Homepage Pause / Resume & Settings -->
+    <string name="cd_open_settings">Open settings</string>
+    <string name="cd_navigate_back">Navigate back</string>
+    <string name="action_pause_updates">Pause Auto</string>
+    <string name="action_resume_updates">Paused · Resume</string>
+    <string name="msg_wallpaper_paused">Automatic wallpaper updates paused</string>
+    <string name="msg_wallpaper_resumed_applied">Resumed &amp; updated wallpaper (%1$s)</string>
+    <string name="msg_wallpaper_resumed_scheduled">Resumed daily 12:00 AM updates</string>
+
+    <!-- Settings Screen -->
+    <string name="title_settings">Settings</string>
+    <string name="section_settings_automation">Wallpaper Automation</string>
+    <string name="title_pause_wallpaper_setting">Pause Wallpaper Updates</string>
+    <string name="subtitle_pause_wallpaper_setting">Temporarily stop Daymark from changing your wallpaper. Resuming recalculates remaining days and applies the latest wallpaper immediately.</string>
+    <string name="status_paused_caption">Updates are paused — your current wallpaper will remain unchanged.</string>
+    <string name="status_active_caption">Active — next automatic 12:00 AM update in %1$s.</string>
+    <string name="section_settings_theme">Theme</string>
+    <string name="theme_dark">Dark</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_system">System</string>
+    <string name="section_settings_accent">Accent Color</string>
+    <string name="title_dynamic_color">Dynamic Color</string>
+    <string name="subtitle_dynamic_color">Adapt surfaces and accents to your device wallpaper with Material You</string>
+    <string name="subtitle_dynamic_color_unavailable">Requires Android 12 or newer</string>
+    <string name="section_settings_about">About &amp; Privacy</string>
+    <string name="about_app_version">Daymark · Version 1.0</string>
+    <string name="about_app_description">Daily midnight countdown wallpaper studio with custom photo backgrounds, bundled typography, and intuitive two-finger gesture editing.</string>
+    <string name="privacy_title">Privacy &amp; On-Device Storage</string>
+    <string name="privacy_body">Daymark works 100% locally on your device. Your countdown events, preferences, and chosen background photos are stored privately on-device using Room and DataStore—never uploaded, tracked, or shared. Photos are selected via the zero-permission Android Photo Picker, and only SET_WALLPAPER and RECEIVE_BOOT_COMPLETED are used to refresh your wallpaper at midnight.</string>
+
+    <!-- Primary Navigation -->
+    <string name="nav_dashboard">Countdown</string>
+    <string name="nav_studio">Studio</string>
+    <string name="nav_templates">Templates</string>
+
+    <!-- Dashboard -->
+    <string name="dashboard_midnight_target">Midnight · 12:00 AM</string>
+    <string name="dashboard_until_midnight">Until Midnight</string>
+    <string name="dashboard_unit_hours">HRS</string>
+    <string name="dashboard_unit_minutes">MIN</string>
+    <string name="dashboard_unit_seconds">SEC</string>
+    <string name="dashboard_day_progress">Day elapsed</string>
+    <string name="dashboard_active_wallpaper">Active Wallpaper</string>
+    <string name="dashboard_edit_studio">Customize</string>
+    <string name="dashboard_quick_templates">Curated Templates</string>
+    <string name="dashboard_see_all">See All</string>
+    <string name="dashboard_saved_events_empty">No saved events yet. Save any countdown in Studio to switch between dates effortlessly.</string>
+    <string name="dashboard_create_event">Open Studio</string>
+
+    <!-- Templates Gallery -->
+    <string name="templates_title">Wallpaper Templates</string>
+    <string name="templates_subtitle">Tap any design to preview with your active countdown and customize in Studio</string>
+    <string name="msg_template_applied">Applied %1$s template</string>
 </resources>
