@@ -22,9 +22,9 @@
 
     <!-- Gesture hints & selection -->
     <string name="gesture_hint">Drag to move · Pinch with 2 fingers to resize &amp; rotate</string>
-    <string name="layer_linked">Linked Block</string>
-    <string name="layer_count">Days Element</string>
-    <string name="layer_event">Event Element</string>
+    <string name="layer_linked">Linked</string>
+    <string name="layer_count">Days</string>
+    <string name="layer_event">Event</string>
     <string name="layer_mode_linked">Move Together</string>
     <string name="layer_mode_separate">Separate Layers</string>
 
@@ -184,4 +184,34 @@
     <string name="templates_title">Wallpaper Templates</string>
     <string name="templates_subtitle">Tap any design to preview with your active countdown and customize in Studio</string>
     <string name="msg_template_applied">Applied %1$s template</string>
+
+    <!-- Confirmation Dialogs -->
+    <string name="action_cancel">Cancel</string>
+    <string name="confirm_resume_title">Resume Wallpaper Updates?</string>
+    <string name="confirm_resume_body">Resuming will immediately apply \"%1$s\" to your %2$s and schedule daily automatic updates at 12:00 AM.</string>
+    <string name="confirm_resume_action">Resume &amp; Apply</string>
+
+    <string name="confirm_pause_title">Pause Automatic Updates?</string>
+    <string name="confirm_pause_body">Daymark will stop updating your wallpaper at 12:00 AM. Your current wallpaper will stay unchanged until you resume.</string>
+    <string name="confirm_pause_action">Pause</string>
+
+    <string name="confirm_delete_event_title">Delete Saved Event?</string>
+    <string name="confirm_delete_event_body">Remove \"%1$s\" from your saved countdowns? This cannot be undone.</string>
+    <string name="confirm_delete_action">Delete</string>
+
+    <string name="confirm_reset_layout_title">Reset Text Layout?</string>
+    <string name="confirm_reset_layout_body">Reset the position, scale, and rotation of both countdown elements back to the default layout?</string>
+    <string name="confirm_reset_action">Reset</string>
+
+    <string name="confirm_new_event_title">Start New Countdown?</string>
+    <string name="confirm_new_event_body">Clear the current event fields in the editor to start a fresh countdown? Already saved events will remain untouched.</string>
+    <string name="confirm_new_event_action">Start Fresh</string>
+
+    <string name="confirm_apply_template_title">Apply %1$s Template?</string>
+    <string name="confirm_apply_template_body">This will replace your current wallpaper backdrop, font, and style with this template while keeping your countdown event and dates.</string>
+    <string name="confirm_apply_template_action">Apply Template</string>
+
+    <string name="confirm_apply_wallpaper_title">Set Wallpaper Now?</string>
+    <string name="confirm_apply_wallpaper_body">Apply \"%1$s\" to your %2$s immediately?</string>
+    <string name="confirm_apply_wallpaper_action">Set Wallpaper</string>
 </resources>

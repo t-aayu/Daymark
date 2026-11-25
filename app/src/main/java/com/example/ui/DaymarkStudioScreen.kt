@@ -14,6 +14,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,6 +36,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -90,14 +93,17 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
 import com.example.model.EpochDayUtil
+import com.example.model.WallpaperTarget
 import com.example.ui.components.AiAppLauncherSheet
 import com.example.ui.components.ApplyWallpaperTargetSheet
 import com.example.ui.components.DaymarkBrandBadge
+import com.example.ui.components.DaymarkConfirmationDialog
 import com.example.ui.components.DaymarkDatePickerModal
 import com.example.ui.components.EventEditorPanel
 import com.example.ui.components.InteractiveWallpaperStage
@@ -112,6 +118,7 @@ import com.example.viewmodel.ActiveDatePicker
 import com.example.viewmodel.DaymarkUiState
 import com.example.viewmodel.DaymarkViewModel
 import com.example.viewmodel.MainDestination
+import com.example.viewmodel.PendingConfirmation
 import com.example.viewmodel.StudioTab
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -236,7 +243,7 @@ fun DaymarkStudioScreen(
                 config = uiState.config,
                 nextMidnightIn = uiState.nextMidnightIn,
                 isApplyingWallpaper = uiState.isApplyingWallpaper,
-                onSetPaused = viewModel::setWallpaperUpdatesPaused,
+                onSetPaused = viewModel::requestSetWallpaperUpdatesPaused,
                 onSelectThemeMode = viewModel::selectThemeMode,
                 onSelectAccent = viewModel::selectAppAccent,
                 onToggleDynamicColor = viewModel::setUseDynamicColor,
@@ -287,13 +294,13 @@ fun DaymarkStudioScreen(
                             when (destination) {
                                 MainDestination.DASHBOARD -> DashboardScreen(
                                     uiState = uiState,
-                                    onTogglePauseUpdates = viewModel::togglePauseWallpaperUpdates,
+                                    onTogglePauseUpdates = viewModel::requestTogglePauseWallpaperUpdates,
                                     onOpenStudio = { viewModel.openStudio(StudioTab.EVENT) },
                                     onOpenTemplates = { viewModel.selectDestination(MainDestination.TEMPLATES) },
                                     onApplyWallpaperClick = viewModel::openApplyTargetSheet,
                                     onSelectSavedEvent = viewModel::selectSavedEvent,
-                                    onDeleteSavedEvent = viewModel::deleteSavedEvent,
-                                    onApplyTemplate = { viewModel.applyTemplate(it, openStudioAfter = true) }
+                                    onDeleteSavedEvent = viewModel::requestDeleteSavedEvent,
+                                    onApplyTemplate = { viewModel.requestApplyTemplate(it, openStudioAfter = true) }
                                 )
 
                                 MainDestination.STUDIO -> {
@@ -317,7 +324,7 @@ fun DaymarkStudioScreen(
 
                                 MainDestination.TEMPLATES -> TemplatesScreen(
                                     uiState = uiState,
-                                    onApplyTemplate = { viewModel.applyTemplate(it, openStudioAfter = true) },
+                                    onApplyTemplate = { viewModel.requestApplyTemplate(it, openStudioAfter = true) },
                                     onPickCustomPhoto = launchPhotoPicker,
                                     onOpenAiAppLauncher = openAiLauncher
                                 )
@@ -384,8 +391,28 @@ fun DaymarkStudioScreen(
                 currentTarget = uiState.config.wallpaperTarget,
                 summaryLine = "${computed.primaryCountText} ${computed.eventLineText}",
                 dailyAutoUpdate = uiState.config.dailyAutoUpdate,
-                onSelectTargetAndApply = viewModel::applyWallpaperForTarget,
+                onSelectTargetAndApply = viewModel::requestApplyWallpaperForTarget,
                 onDismiss = viewModel::dismissApplyTargetSheet
+            )
+        }
+
+        if (uiState.pendingConfirmation != null) {
+            val computed = remember(uiState.config, uiState.todayEpochDay) {
+                EpochDayUtil.compute(uiState.config, todayEpochDay = uiState.todayEpochDay)
+            }
+            val effectiveTarget = (uiState.pendingConfirmation as? PendingConfirmation.ApplyWallpaperNow)?.target
+                ?: uiState.config.wallpaperTarget
+            val targetScreenLabel = when (effectiveTarget) {
+                WallpaperTarget.HOME -> stringResource(R.string.apply_option_home_title).lowercase()
+                WallpaperTarget.LOCK -> stringResource(R.string.apply_option_lock_title).lowercase()
+                WallpaperTarget.BOTH -> stringResource(R.string.apply_option_both_title).lowercase()
+            }
+            DaymarkConfirmationDialog(
+                confirmation = uiState.pendingConfirmation,
+                countdownSummary = "${computed.primaryCountText} ${computed.eventLineText}".trim(),
+                targetDisplayName = targetScreenLabel,
+                onConfirm = viewModel::confirmPendingAction,
+                onDismiss = viewModel::dismissConfirmation
             )
         }
     }
@@ -406,65 +433,77 @@ private fun DaymarkTopBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
+            modifier = Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            DaymarkBrandBadge(size = 32.dp)
+            DaymarkBrandBadge(size = 28.dp)
             Text(
                 text = stringResource(R.string.app_name),
                 style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(2.dp)
+            horizontalArrangement = Arrangement.spacedBy(0.dp)
         ) {
             if (currentDestination == MainDestination.STUDIO) {
                 IconButton(
                     onClick = onToggleClockOverlay,
-                    modifier = Modifier.testTag("toggle_lock_clock_button")
+                    modifier = Modifier
+                        .size(44.dp)
+                        .testTag("toggle_lock_clock_button")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.AccessTime,
                         contentDescription = stringResource(R.string.cd_toggle_lock_overlay),
                         tint = if (showLockClockOverlay) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(21.dp)
                     )
                 }
 
                 IconButton(
                     onClick = onToggleCleanPreview,
-                    modifier = Modifier.testTag("toggle_clean_preview_button")
+                    modifier = Modifier
+                        .size(44.dp)
+                        .testTag("toggle_clean_preview_button")
                 ) {
                     Icon(
                         imageVector = if (isCleanPreview) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                         contentDescription = stringResource(R.string.cd_toggle_preview_clean),
                         tint = if (isCleanPreview) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.onSurfaceVariant
+                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(21.dp)
                     )
                 }
             }
 
             IconButton(
                 onClick = onOpenSettings,
-                modifier = Modifier.testTag("open_settings_button")
+                modifier = Modifier
+                    .size(44.dp)
+                    .testTag("open_settings_button")
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Settings,
                     contentDescription = stringResource(R.string.cd_open_settings),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(21.dp)
                 )
             }
 
             if (currentDestination == MainDestination.STUDIO) {
-                Spacer(modifier = Modifier.width(2.dp))
+                Spacer(modifier = Modifier.width(4.dp))
                 Button(
                     onClick = onApplyClick,
                     enabled = !isApplying,
@@ -473,9 +512,10 @@ private fun DaymarkTopBar(
                         containerColor = MaterialTheme.colorScheme.primary,
                         contentColor = MaterialTheme.colorScheme.onPrimary
                     ),
-                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
                     modifier = Modifier
-                        .height(40.dp)
+                        .defaultMinSize(minWidth = 1.dp, minHeight = 38.dp)
+                        .height(38.dp)
                         .testTag("top_apply_wallpaper_button")
                 ) {
                     if (isApplying) {
@@ -488,7 +528,9 @@ private fun DaymarkTopBar(
                         Text(
                             text = stringResource(R.string.action_apply),
                             style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -508,68 +550,81 @@ private fun CompactStudioContent(
     val isInspectorOpen = uiState.activeTab != null && !uiState.isCleanPreview
     val brand = LocalDaymarkBrandColors.current
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        // Prominent Live Interactive Wallpaper Canvas
-        InteractiveWallpaperStage(
-            config = uiState.config,
-            todayEpochDay = uiState.todayEpochDay,
-            selectedLayer = uiState.selectedLayer,
-            isCleanPreview = uiState.isCleanPreview || isImeVisible,
-            showLockClockOverlay = uiState.showLockClockOverlay && !isImeVisible,
-            isSnappedCenterX = uiState.isSnappedCenterX,
-            isSnappedCenterY = uiState.isSnappedCenterY,
-            onSelectLayer = viewModel::selectLayer,
-            onGestureStart = viewModel::onGestureStart,
-            onTransformGesture = viewModel::onTransformGesture,
-            onGestureEnd = viewModel::onGestureEnd,
-            onResetLayout = viewModel::resetLayout,
-            modifier = Modifier
-                .weight(if (isImeVisible && isInspectorOpen) 0.30f else 1f)
-                .padding(horizontal = 16.dp, vertical = if (isImeVisible) 4.dp else 6.dp)
-        )
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val availableHeight = maxHeight
+        val minCanvasAndRibbon = 216.dp
+        val maxAllowedForInspector = (availableHeight - minCanvasAndRibbon).coerceAtLeast(120.dp)
+        val maxInspectorHeight = (availableHeight * 0.36f)
+            .coerceIn(136.dp, 250.dp)
+            .coerceAtMost(maxAllowedForInspector)
 
-        // Subtle Glassmorphic Studio Tool Pill Ribbon
-        if (!isImeVisible) {
-            StudioToolRibbon(
-                activeTab = if (uiState.isCleanPreview) null else uiState.activeTab,
-                onSelectTab = viewModel::selectTab,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Prominent Live Interactive Wallpaper Canvas
+            InteractiveWallpaperStage(
+                config = uiState.config,
+                todayEpochDay = uiState.todayEpochDay,
+                selectedLayer = uiState.selectedLayer,
+                isCleanPreview = uiState.isCleanPreview || isImeVisible,
+                showLockClockOverlay = uiState.showLockClockOverlay && !isImeVisible,
+                isSnappedCenterX = uiState.isSnappedCenterX,
+                isSnappedCenterY = uiState.isSnappedCenterY,
+                onSelectLayer = viewModel::selectLayer,
+                onGestureStart = viewModel::onGestureStart,
+                onTransformGesture = viewModel::onTransformGesture,
+                onGestureEnd = viewModel::onGestureEnd,
+                onResetLayout = viewModel::requestResetLayout,
+                compactControls = isInspectorOpen,
+                modifier = Modifier
+                    .weight(if (isImeVisible && isInspectorOpen) 0.28f else 1f)
+                    .padding(
+                        horizontal = 14.dp,
+                        vertical = if (isImeVisible || isInspectorOpen) 4.dp else 8.dp
+                    )
             )
-        }
 
-        // Collapsible Glassmorphic Inspector Sheet
-        AnimatedVisibility(
-            visible = isInspectorOpen,
-            enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
-            exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut(),
-            modifier = if (isImeVisible) Modifier.weight(0.70f) else Modifier
-        ) {
-            val tab = uiState.activeTab ?: StudioTab.EVENT
-            Surface(
-                shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
-                color = brand.glassSurfaceStrong,
-                border = BorderStroke(1.dp, brand.glassBorder),
-                modifier = if (isImeVisible) {
-                    Modifier.fillMaxSize()
-                } else {
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 286.dp)
-                }
+            // Subtle Glassmorphic Studio Tool Pill Ribbon
+            if (!isImeVisible) {
+                StudioToolRibbon(
+                    activeTab = if (uiState.isCleanPreview) null else uiState.activeTab,
+                    onSelectTab = viewModel::selectTab,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+                )
+            }
+
+            // Collapsible Glassmorphic Inspector Sheet
+            AnimatedVisibility(
+                visible = isInspectorOpen,
+                enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
+                exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut(),
+                modifier = if (isImeVisible) Modifier.weight(0.72f) else Modifier
             ) {
-                Column {
-                    InspectorHeaderBar(
-                        title = tab.titleText(),
-                        onCollapse = viewModel::collapsePanel
-                    )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    StudioInspectorContent(
-                        tab = tab,
-                        uiState = uiState,
-                        viewModel = viewModel,
-                        onPickPhoto = onPickPhoto,
-                        onOpenAiAppLauncher = onOpenAiAppLauncher
-                    )
+                val tab = uiState.activeTab ?: StudioTab.EVENT
+                Surface(
+                    shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+                    color = brand.glassSurfaceStrong,
+                    border = BorderStroke(1.dp, brand.glassBorder),
+                    modifier = if (isImeVisible) {
+                        Modifier.fillMaxSize()
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = maxInspectorHeight)
+                    }
+                ) {
+                    Column {
+                        InspectorHeaderBar(
+                            title = tab.titleText(),
+                            onCollapse = viewModel::collapsePanel
+                        )
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        StudioInspectorContent(
+                            tab = tab,
+                            uiState = uiState,
+                            viewModel = viewModel,
+                            onPickPhoto = onPickPhoto,
+                            onOpenAiAppLauncher = onOpenAiAppLauncher
+                        )
+                    }
                 }
             }
         }
@@ -603,7 +658,7 @@ private fun WideStudioContent(
             onGestureStart = viewModel::onGestureStart,
             onTransformGesture = viewModel::onTransformGesture,
             onGestureEnd = viewModel::onGestureEnd,
-            onResetLayout = viewModel::resetLayout,
+            onResetLayout = viewModel::requestResetLayout,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
@@ -653,45 +708,49 @@ private fun StudioToolRibbon(
         border = BorderStroke(1.dp, brand.glassBorder),
         modifier = modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 5.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            StudioToolPill(
-                tab = StudioTab.EVENT,
-                icon = Icons.Rounded.Event,
-                label = stringResource(R.string.tab_event),
-                selected = activeTab == StudioTab.EVENT,
-                onClick = { onSelectTab(StudioTab.EVENT) },
-                modifier = Modifier.weight(1f)
-            )
-            StudioToolPill(
-                tab = StudioTab.PHOTO,
-                icon = Icons.Rounded.PhotoLibrary,
-                label = stringResource(R.string.tab_photo),
-                selected = activeTab == StudioTab.PHOTO,
-                onClick = { onSelectTab(StudioTab.PHOTO) },
-                modifier = Modifier.weight(1f)
-            )
-            StudioToolPill(
-                tab = StudioTab.STYLE,
-                icon = Icons.Rounded.Palette,
-                label = stringResource(R.string.tab_style),
-                selected = activeTab == StudioTab.STYLE,
-                onClick = { onSelectTab(StudioTab.STYLE) },
-                modifier = Modifier.weight(1f)
-            )
-            StudioToolPill(
-                tab = StudioTab.SCHEDULE,
-                icon = Icons.Rounded.Bedtime,
-                label = stringResource(R.string.tab_schedule),
-                selected = activeTab == StudioTab.SCHEDULE,
-                onClick = { onSelectTab(StudioTab.SCHEDULE) },
-                modifier = Modifier.weight(1f)
-            )
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val narrow = maxWidth < 360.dp
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                StudioToolPill(
+                    tab = StudioTab.EVENT,
+                    icon = Icons.Rounded.Event,
+                    label = stringResource(R.string.tab_event),
+                    selected = activeTab == StudioTab.EVENT,
+                    compact = narrow,
+                    onClick = { onSelectTab(StudioTab.EVENT) }
+                )
+                StudioToolPill(
+                    tab = StudioTab.PHOTO,
+                    icon = Icons.Rounded.PhotoLibrary,
+                    label = stringResource(R.string.tab_photo),
+                    selected = activeTab == StudioTab.PHOTO,
+                    compact = narrow,
+                    onClick = { onSelectTab(StudioTab.PHOTO) }
+                )
+                StudioToolPill(
+                    tab = StudioTab.STYLE,
+                    icon = Icons.Rounded.Palette,
+                    label = stringResource(R.string.tab_style),
+                    selected = activeTab == StudioTab.STYLE,
+                    compact = narrow,
+                    onClick = { onSelectTab(StudioTab.STYLE) }
+                )
+                StudioToolPill(
+                    tab = StudioTab.SCHEDULE,
+                    icon = Icons.Rounded.Bedtime,
+                    label = stringResource(R.string.tab_schedule),
+                    selected = activeTab == StudioTab.SCHEDULE,
+                    compact = narrow,
+                    onClick = { onSelectTab(StudioTab.SCHEDULE) }
+                )
+            }
         }
     }
 }
@@ -702,6 +761,7 @@ private fun StudioToolPill(
     icon: ImageVector,
     label: String,
     selected: Boolean,
+    compact: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -715,7 +775,10 @@ private fun StudioToolPill(
         modifier = modifier.testTag("dock_tab_${tab.name.lowercase()}")
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
+            modifier = Modifier.padding(
+                horizontal = if (compact) 8.dp else 11.dp,
+                vertical = 7.dp
+            ),
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -725,12 +788,13 @@ private fun StudioToolPill(
                 tint = if (selected) MaterialTheme.colorScheme.primary else contentColor,
                 modifier = Modifier.size(16.dp)
             )
-            Spacer(modifier = Modifier.width(4.dp))
+            Spacer(modifier = Modifier.width(5.dp))
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
                 color = contentColor,
-                maxLines = 1
+                maxLines = 1,
+                softWrap = false
             )
         }
     }
@@ -959,9 +1023,9 @@ private fun StudioInspectorContent(
             onShowSubtitleChange = viewModel::setShowDateSubtitle,
             onShowProgressChange = viewModel::setShowProgressBar,
             onSaveCurrentEvent = viewModel::saveCurrentEvent,
-            onStartNewEvent = viewModel::startNewEvent,
+            onStartNewEvent = viewModel::requestStartNewEvent,
             onSelectSavedEvent = viewModel::selectSavedEvent,
-            onDeleteSavedEvent = viewModel::deleteSavedEvent,
+            onDeleteSavedEvent = viewModel::requestDeleteSavedEvent,
             modifier = modifier
         )
 
@@ -985,7 +1049,7 @@ private fun StudioInspectorContent(
             onDropShadowChange = viewModel::setDropShadow,
             onUppercaseChange = viewModel::setUppercase,
             onScaleChange = viewModel::setActiveScale,
-            onResetLayout = viewModel::resetLayout,
+            onResetLayout = viewModel::requestResetLayout,
             modifier = modifier
         )
 
@@ -994,8 +1058,8 @@ private fun StudioInspectorContent(
             nextMidnightIn = uiState.nextMidnightIn,
             isApplying = uiState.isApplyingWallpaper,
             onTargetChange = viewModel::selectWallpaperTarget,
-            onDailyAutoUpdateChange = viewModel::setDailyAutoUpdate,
-            onApplyNow = viewModel::applyWallpaperNow,
+            onDailyAutoUpdateChange = viewModel::requestSetDailyAutoUpdate,
+            onApplyNow = viewModel::requestApplyWallpaperNow,
             modifier = modifier
         )
     }

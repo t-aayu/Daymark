@@ -15,6 +15,7 @@ import androidx.compose.foundation.gestures.calculateCentroidSize
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -28,9 +29,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -41,7 +44,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -110,7 +112,8 @@ fun InteractiveWallpaperStage(
     onTransformGesture: (EditableLayer, Float, Float, Float, Float) -> Unit,
     onGestureEnd: () -> Unit,
     onResetLayout: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    compactControls: Boolean = false
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -139,19 +142,29 @@ fun InteractiveWallpaperStage(
                     .aspectRatio(phoneAspect)
             }
 
-            WallpaperCanvasFrame(
-                config = config,
-                todayEpochDay = todayEpochDay,
-                selectedLayer = selectedLayer,
-                isCleanPreview = isCleanPreview,
-                showLockClockOverlay = showLockClockOverlay,
-                isSnappedCenterX = isSnappedCenterX,
-                isSnappedCenterY = isSnappedCenterY,
-                onGestureStart = onGestureStart,
-                onTransformGesture = onTransformGesture,
-                onGestureEnd = onGestureEnd,
-                modifier = frameModifier
-            )
+            BoxWithConstraints(
+                modifier = frameModifier,
+                contentAlignment = Alignment.Center
+            ) {
+                val proportionalOuterCorner = (maxWidth * 0.135f).coerceIn(14.dp, 28.dp)
+                val proportionalInnerCorner = (proportionalOuterCorner - 3.dp).coerceAtLeast(11.dp)
+
+                WallpaperCanvasFrame(
+                    config = config,
+                    todayEpochDay = todayEpochDay,
+                    selectedLayer = selectedLayer,
+                    isCleanPreview = isCleanPreview,
+                    showLockClockOverlay = showLockClockOverlay,
+                    isSnappedCenterX = isSnappedCenterX,
+                    isSnappedCenterY = isSnappedCenterY,
+                    outerCorner = proportionalOuterCorner,
+                    innerCorner = proportionalInnerCorner,
+                    onGestureStart = onGestureStart,
+                    onTransformGesture = onTransformGesture,
+                    onGestureEnd = onGestureEnd,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
         }
 
         AnimatedVisibility(
@@ -161,7 +174,7 @@ fun InteractiveWallpaperStage(
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.padding(top = 8.dp)
+                modifier = Modifier.padding(top = if (compactControls) 6.dp else 8.dp)
             ) {
                 LayerControlRibbon(
                     selectedLayer = selectedLayer,
@@ -169,22 +182,24 @@ fun InteractiveWallpaperStage(
                     onSelectLayer = onSelectLayer,
                     onResetLayout = onResetLayout
                 )
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Pinch,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Text(
-                        text = stringResource(R.string.gesture_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
-                    )
+                if (!compactControls) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Pinch,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.gesture_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f)
+                        )
+                    }
                 }
             }
         }
@@ -199,7 +214,10 @@ private fun LayerControlRibbon(
     onResetLayout: () -> Unit
 ) {
     Row(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         LayerChip(
@@ -225,10 +243,9 @@ private fun LayerControlRibbon(
             onClick = onResetLayout,
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surfaceContainer,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.75f)),
             modifier = Modifier
-                .minimumInteractiveComponentSize()
-                .size(34.dp)
+                .requiredSize(36.dp)
                 .testTag("reset_layout_quick_button")
         ) {
             Box(contentAlignment = Alignment.Center) {
@@ -236,7 +253,7 @@ private fun LayerControlRibbon(
                     imageVector = Icons.Rounded.RestartAlt,
                     contentDescription = stringResource(R.string.cd_reset_layout),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(17.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
@@ -261,14 +278,13 @@ private fun LayerChip(
         color = bg,
         border = BorderStroke(1.dp, border),
         modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .height(34.dp)
+            .height(36.dp)
             .testTag(testTag)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 11.dp),
+            modifier = Modifier.padding(horizontal = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             if (leadingLink) {
                 Icon(
@@ -281,7 +297,9 @@ private fun LayerChip(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
-                color = content
+                color = content,
+                maxLines = 1,
+                softWrap = false
             )
         }
     }
@@ -296,6 +314,8 @@ private fun WallpaperCanvasFrame(
     showLockClockOverlay: Boolean,
     isSnappedCenterX: Boolean,
     isSnappedCenterY: Boolean,
+    outerCorner: androidx.compose.ui.unit.Dp,
+    innerCorner: androidx.compose.ui.unit.Dp,
     onGestureStart: (EditableLayer) -> Unit,
     onTransformGesture: (EditableLayer, Float, Float, Float, Float) -> Unit,
     onGestureEnd: () -> Unit,
@@ -326,9 +346,6 @@ private fun WallpaperCanvasFrame(
     ) {
         EpochDayUtil.compute(config, todayEpochDay = todayEpochDay)
     }
-
-    val outerCorner = 28.dp
-    val innerCorner = 24.dp
 
     Surface(
         modifier = modifier.testTag("interactive_wallpaper_canvas"),

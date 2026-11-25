@@ -15,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -226,7 +227,10 @@ private fun MidnightCountdownHeroCard(
                 Surface(
                     shape = RoundedCornerShape(999.dp),
                     color = Color.White.copy(alpha = 0.16f),
-                    border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.24f))
+                    border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.24f)),
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .padding(end = 8.dp)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
@@ -242,7 +246,9 @@ private fun MidnightCountdownHeroCard(
                         Text(
                             text = snapshot.formattedTodayDate,
                             style = MaterialTheme.typography.labelMedium,
-                            color = Color.White
+                            color = Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -278,7 +284,9 @@ private fun MidnightCountdownHeroCard(
                                 stringResource(R.string.action_pause_updates)
                             },
                             style = MaterialTheme.typography.labelMedium,
-                            color = Color.White
+                            color = Color.White,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -308,22 +316,32 @@ private fun MidnightCountdownHeroCard(
                 }
 
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     AnimatedTimeUnitBox(
                         value = snapshot.hoursRemaining,
-                        unitLabel = stringResource(R.string.dashboard_unit_hours)
+                        unitLabel = stringResource(R.string.dashboard_unit_hours),
+                        modifier = Modifier
+                            .weight(1f)
+                            .widthIn(max = 88.dp)
                     )
                     TimeColonSeparator()
                     AnimatedTimeUnitBox(
                         value = snapshot.minutesRemaining,
-                        unitLabel = stringResource(R.string.dashboard_unit_minutes)
+                        unitLabel = stringResource(R.string.dashboard_unit_minutes),
+                        modifier = Modifier
+                            .weight(1f)
+                            .widthIn(max = 88.dp)
                     )
                     TimeColonSeparator()
                     AnimatedTimeUnitBox(
                         value = snapshot.secondsRemaining,
-                        unitLabel = stringResource(R.string.dashboard_unit_seconds)
+                        unitLabel = stringResource(R.string.dashboard_unit_seconds),
+                        modifier = Modifier
+                            .weight(1f)
+                            .widthIn(max = 88.dp)
                     )
                 }
             }
@@ -373,16 +391,18 @@ private fun MidnightCountdownHeroCard(
 @Composable
 private fun AnimatedTimeUnitBox(
     value: Int,
-    unitLabel: String
+    unitLabel: String,
+    modifier: Modifier = Modifier
 ) {
     val formatted = "%02d".format(value)
     Column(
+        modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Box(
             modifier = Modifier
-                .width(78.dp)
+                .fillMaxWidth()
                 .clip(RoundedCornerShape(18.dp))
                 .background(Color.White.copy(alpha = 0.15f))
                 .border(
@@ -390,7 +410,7 @@ private fun AnimatedTimeUnitBox(
                     color = Color.White.copy(alpha = 0.26f),
                     shape = RoundedCornerShape(18.dp)
                 )
-                .padding(vertical = 10.dp),
+                .padding(vertical = 10.dp, horizontal = 4.dp),
             contentAlignment = Alignment.Center
         ) {
             AnimatedContent(
@@ -405,14 +425,16 @@ private fun AnimatedTimeUnitBox(
                     text = targetText,
                     style = CountdownDigitTextStyle,
                     color = Color.White,
-                    maxLines = 1
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }
         Text(
             text = unitLabel,
             style = MaterialTheme.typography.labelSmall,
-            color = Color.White.copy(alpha = 0.78f)
+            color = Color.White.copy(alpha = 0.78f),
+            maxLines = 1
         )
     }
 }
@@ -445,123 +467,146 @@ private fun ActiveWallpaperShowcaseCard(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = 24.dp
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            WallpaperMiniPreview(
-                preset = config.backdropPreset,
-                customPhotoPath = config.customPhotoPath,
-                designStyle = config.designStyle,
-                font = config.font,
-                textColorArgb = config.textColorArgb,
-                scrimAlpha = config.scrimAlpha,
-                computed = computed,
-                showDateSubtitle = config.showDateSubtitle,
-                showProgressBar = config.showProgressBar,
-                isUppercase = config.isUppercase,
-                aspectRatio = 9f / 16f,
-                cornerRadius = 16.dp,
-                modifier = Modifier.width(104.dp)
-            )
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val isCompactCard = maxWidth < 360.dp
+            val thumbWidth = if (isCompactCard) 88.dp else 104.dp
 
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(if (isCompactCard) 12.dp else 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (isCompactCard) 12.dp else 16.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = stringResource(R.string.dashboard_active_wallpaper),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = computed.primaryCountText,
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = computed.eventLineText,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "${computed.dateSubtitleText} · ${config.wallpaperTarget.displayName}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = lastAppliedLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                WallpaperMiniPreview(
+                    preset = config.backdropPreset,
+                    customPhotoPath = config.customPhotoPath,
+                    designStyle = config.designStyle,
+                    font = config.font,
+                    textColorArgb = config.textColorArgb,
+                    scrimAlpha = config.scrimAlpha,
+                    computed = computed,
+                    showDateSubtitle = config.showDateSubtitle,
+                    showProgressBar = config.showProgressBar,
+                    isUppercase = config.isUppercase,
+                    aspectRatio = 9f / 16f,
+                    cornerRadius = 16.dp,
+                    modifier = Modifier.width(thumbWidth)
                 )
 
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    OutlinedButton(
-                        onClick = onCustomizeClick,
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("dashboard_customize_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Edit,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = stringResource(R.string.dashboard_edit_studio),
-                            style = MaterialTheme.typography.labelLarge,
-                            maxLines = 1
-                        )
-                    }
+                    Text(
+                        text = stringResource(R.string.dashboard_active_wallpaper),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = computed.primaryCountText,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = computed.eventLineText,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${computed.dateSubtitleText} · ${config.wallpaperTarget.displayName}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = lastAppliedLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
 
-                    Button(
-                        onClick = onApplyClick,
-                        enabled = !isApplying,
-                        shape = RoundedCornerShape(14.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        ),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("dashboard_apply_wallpaper_button")
+                    Spacer(modifier = Modifier.height(4.dp))
+
+                    val buttonLabelStyle = if (isCompactCard) {
+                        MaterialTheme.typography.labelMedium
+                    } else {
+                        MaterialTheme.typography.labelLarge
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        if (isApplying) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
-                        } else {
+                        OutlinedButton(
+                            onClick = onCustomizeClick,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            contentPadding = PaddingValues(
+                                horizontal = if (isCompactCard) 6.dp else 10.dp,
+                                vertical = 10.dp
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("dashboard_customize_button")
+                        ) {
                             Icon(
-                                imageVector = Icons.Rounded.Wallpaper,
+                                imageVector = Icons.Rounded.Edit,
                                 contentDescription = null,
-                                modifier = Modifier.size(16.dp)
+                                modifier = Modifier.size(14.dp)
                             )
-                            Spacer(modifier = Modifier.width(5.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
                             Text(
-                                text = stringResource(R.string.action_apply),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1
+                                text = stringResource(R.string.dashboard_edit_studio),
+                                style = buttonLabelStyle,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
+                        }
+
+                        Button(
+                            onClick = onApplyClick,
+                            enabled = !isApplying,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            contentPadding = PaddingValues(
+                                horizontal = if (isCompactCard) 6.dp else 10.dp,
+                                vertical = 10.dp
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("dashboard_apply_wallpaper_button")
+                        ) {
+                            if (isApplying) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.Wallpaper,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = stringResource(R.string.action_apply),
+                                    style = buttonLabelStyle,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
                 }

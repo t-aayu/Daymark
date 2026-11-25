@@ -54,6 +54,16 @@ enum class ActiveDatePicker {
     TARGET
 }
 
+sealed interface PendingConfirmation {
+    data object ResumeAutomation : PendingConfirmation
+    data object PauseAutomation : PendingConfirmation
+    data class DeleteSavedEvent(val eventId: Long, val title: String) : PendingConfirmation
+    data object ResetTextLayout : PendingConfirmation
+    data object StartNewEvent : PendingConfirmation
+    data class ApplyTemplate(val template: WallpaperTemplate, val openStudioAfter: Boolean) : PendingConfirmation
+    data class ApplyWallpaperNow(val target: WallpaperTarget? = null) : PendingConfirmation
+}
+
 data class DaymarkUiState(
     val config: WallpaperConfig = WallpaperConfig(),
     val savedEvents: List<CountdownEventEntity> = emptyList(),
@@ -68,6 +78,7 @@ data class DaymarkUiState(
     val isCleanPreview: Boolean = false,
     val showLockClockOverlay: Boolean = true,
     val showApplyTargetSheet: Boolean = false,
+    val pendingConfirmation: PendingConfirmation? = null,
     val isSnappedCenterX: Boolean = false,
     val isSnappedCenterY: Boolean = false,
     val isApplyingWallpaper: Boolean = false,
@@ -213,6 +224,17 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
         updateConfig { it.copy(useDynamicColor = enabled) }
     }
 
+    fun requestApplyTemplate(template: WallpaperTemplate, openStudioAfter: Boolean = true) {
+        _uiState.update {
+            it.copy(
+                pendingConfirmation = PendingConfirmation.ApplyTemplate(
+                    template = template,
+                    openStudioAfter = openStudioAfter
+                )
+            )
+        }
+    }
+
     fun applyTemplate(template: WallpaperTemplate, openStudioAfter: Boolean = true) {
         updateConfig { current ->
             current.copy(
@@ -269,6 +291,30 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
 
     fun dismissApplyTargetSheet() {
         _uiState.update { it.copy(showApplyTargetSheet = false) }
+    }
+
+    fun dismissConfirmation() {
+        _uiState.update { it.copy(pendingConfirmation = null) }
+    }
+
+    fun confirmPendingAction() {
+        val pending = _uiState.value.pendingConfirmation ?: return
+        _uiState.update { it.copy(pendingConfirmation = null) }
+        when (pending) {
+            is PendingConfirmation.ResumeAutomation -> setWallpaperUpdatesPaused(paused = false)
+            is PendingConfirmation.PauseAutomation -> setWallpaperUpdatesPaused(paused = true)
+            is PendingConfirmation.DeleteSavedEvent -> deleteSavedEvent(pending.eventId)
+            is PendingConfirmation.ResetTextLayout -> resetLayout()
+            is PendingConfirmation.StartNewEvent -> startNewEvent()
+            is PendingConfirmation.ApplyTemplate -> applyTemplate(pending.template, pending.openStudioAfter)
+            is PendingConfirmation.ApplyWallpaperNow -> {
+                if (pending.target != null) {
+                    applyWallpaperForTarget(pending.target)
+                } else {
+                    applyWallpaperNow()
+                }
+            }
+        }
     }
 
     fun selectLayer(layer: EditableLayer) {
@@ -410,6 +456,10 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun requestResetLayout() {
+        _uiState.update { it.copy(pendingConfirmation = PendingConfirmation.ResetTextLayout) }
+    }
+
     fun resetLayout() {
         updateConfig {
             it.copy(
@@ -482,6 +532,15 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun requestStartNewEvent() {
+        val state = _uiState.value
+        if (state.config.eventTitle.isNotBlank() || state.activeEventId != null) {
+            _uiState.update { it.copy(pendingConfirmation = PendingConfirmation.StartNewEvent) }
+        } else {
+            startNewEvent()
+        }
+    }
+
     fun startNewEvent() {
         viewModelScope.launch {
             roomSyncJob?.cancel()
@@ -526,6 +585,13 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
                     activeEventId = entity.id
                 )
             }
+        }
+    }
+
+    fun requestDeleteSavedEvent(eventId: Long) {
+        val title = _uiState.value.savedEvents.firstOrNull { it.id == eventId }?.title.orEmpty()
+        _uiState.update {
+            it.copy(pendingConfirmation = PendingConfirmation.DeleteSavedEvent(eventId, title))
         }
     }
 
@@ -594,6 +660,26 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
 
     // --- Pause / Resume Wallpaper Automation ---
 
+    fun requestTogglePauseWallpaperUpdates() {
+        val currentlyPaused = !_uiState.value.config.dailyAutoUpdate
+        requestSetWallpaperUpdatesPaused(paused = !currentlyPaused)
+    }
+
+    fun requestSetDailyAutoUpdate(enabled: Boolean) {
+        requestSetWallpaperUpdatesPaused(paused = !enabled)
+    }
+
+    fun requestSetWallpaperUpdatesPaused(paused: Boolean) {
+        val currentlyPaused = !_uiState.value.config.dailyAutoUpdate
+        if (paused == currentlyPaused) return
+        val confirmation = if (paused) {
+            PendingConfirmation.PauseAutomation
+        } else {
+            PendingConfirmation.ResumeAutomation
+        }
+        _uiState.update { it.copy(pendingConfirmation = confirmation) }
+    }
+
     fun togglePauseWallpaperUpdates() {
         val currentlyPaused = !_uiState.value.config.dailyAutoUpdate
         setWallpaperUpdatesPaused(!currentlyPaused)
@@ -655,6 +741,16 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun requestApplyWallpaperForTarget(target: WallpaperTarget) {
+        if (_uiState.value.isApplyingWallpaper) return
+        _uiState.update {
+            it.copy(
+                showApplyTargetSheet = false,
+                pendingConfirmation = PendingConfirmation.ApplyWallpaperNow(target = target)
+            )
+        }
+    }
+
     fun applyWallpaperForTarget(target: WallpaperTarget) {
         _uiState.update { state ->
             state.copy(
@@ -663,6 +759,11 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
             )
         }
         applyWallpaperNow()
+    }
+
+    fun requestApplyWallpaperNow() {
+        if (_uiState.value.isApplyingWallpaper) return
+        _uiState.update { it.copy(pendingConfirmation = PendingConfirmation.ApplyWallpaperNow()) }
     }
 
     fun applyWallpaperNow() {
