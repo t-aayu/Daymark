@@ -3,7 +3,10 @@ package com.example.data
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.net.Uri
+import android.os.Build
+import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -29,7 +32,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
+import kotlin.math.max
+import kotlin.math.roundToInt
 
 private val Context.daymarkDataStore: DataStore<Preferences> by preferencesDataStore(name = "daymark_wallpaper_prefs")
 
@@ -64,6 +70,16 @@ class WallpaperRepository(private val appContext: Context) {
         val EVENT_Y = floatPreferencesKey("event_y")
         val EVENT_SCALE = floatPreferencesKey("event_scale")
         val EVENT_ROT = floatPreferencesKey("event_rot")
+
+        val SEPARATE_SCREEN_LAYOUTS = booleanPreferencesKey("separate_screen_layouts")
+        val LOCK_COUNT_X = floatPreferencesKey("lock_count_x")
+        val LOCK_COUNT_Y = floatPreferencesKey("lock_count_y")
+        val LOCK_COUNT_SCALE = floatPreferencesKey("lock_count_scale")
+        val LOCK_COUNT_ROT = floatPreferencesKey("lock_count_rot")
+        val LOCK_EVENT_X = floatPreferencesKey("lock_event_x")
+        val LOCK_EVENT_Y = floatPreferencesKey("lock_event_y")
+        val LOCK_EVENT_SCALE = floatPreferencesKey("lock_event_scale")
+        val LOCK_EVENT_ROT = floatPreferencesKey("lock_event_rot")
 
         val WALLPAPER_TARGET = stringPreferencesKey("wallpaper_target")
         val DAILY_AUTO_UPDATE = booleanPreferencesKey("daily_auto_update")
@@ -130,6 +146,19 @@ class WallpaperRepository(private val appContext: Context) {
                 scale = prefs[Keys.EVENT_SCALE] ?: defaultConfig.eventTransform.scale,
                 rotationDeg = prefs[Keys.EVENT_ROT] ?: defaultConfig.eventTransform.rotationDeg
             ).clamped(),
+            separateScreenLayouts = prefs[Keys.SEPARATE_SCREEN_LAYOUTS] ?: defaultConfig.separateScreenLayouts,
+            lockCountTransform = ElementTransform(
+                xFraction = prefs[Keys.LOCK_COUNT_X] ?: defaultConfig.lockCountTransform.xFraction,
+                yFraction = prefs[Keys.LOCK_COUNT_Y] ?: defaultConfig.lockCountTransform.yFraction,
+                scale = prefs[Keys.LOCK_COUNT_SCALE] ?: defaultConfig.lockCountTransform.scale,
+                rotationDeg = prefs[Keys.LOCK_COUNT_ROT] ?: defaultConfig.lockCountTransform.rotationDeg
+            ).clamped(),
+            lockEventTransform = ElementTransform(
+                xFraction = prefs[Keys.LOCK_EVENT_X] ?: defaultConfig.lockEventTransform.xFraction,
+                yFraction = prefs[Keys.LOCK_EVENT_Y] ?: defaultConfig.lockEventTransform.yFraction,
+                scale = prefs[Keys.LOCK_EVENT_SCALE] ?: defaultConfig.lockEventTransform.scale,
+                rotationDeg = prefs[Keys.LOCK_EVENT_ROT] ?: defaultConfig.lockEventTransform.rotationDeg
+            ).clamped(),
             wallpaperTarget = prefs[Keys.WALLPAPER_TARGET]?.let {
                 runCatching { WallpaperTarget.valueOf(it) }.getOrNull()
             } ?: defaultConfig.wallpaperTarget,
@@ -181,6 +210,16 @@ class WallpaperRepository(private val appContext: Context) {
             prefs[Keys.EVENT_SCALE] = config.eventTransform.scale
             prefs[Keys.EVENT_ROT] = config.eventTransform.rotationDeg
 
+            prefs[Keys.SEPARATE_SCREEN_LAYOUTS] = config.separateScreenLayouts
+            prefs[Keys.LOCK_COUNT_X] = config.lockCountTransform.xFraction
+            prefs[Keys.LOCK_COUNT_Y] = config.lockCountTransform.yFraction
+            prefs[Keys.LOCK_COUNT_SCALE] = config.lockCountTransform.scale
+            prefs[Keys.LOCK_COUNT_ROT] = config.lockCountTransform.rotationDeg
+            prefs[Keys.LOCK_EVENT_X] = config.lockEventTransform.xFraction
+            prefs[Keys.LOCK_EVENT_Y] = config.lockEventTransform.yFraction
+            prefs[Keys.LOCK_EVENT_SCALE] = config.lockEventTransform.scale
+            prefs[Keys.LOCK_EVENT_ROT] = config.lockEventTransform.rotationDeg
+
             prefs[Keys.WALLPAPER_TARGET] = config.wallpaperTarget.name
             prefs[Keys.DAILY_AUTO_UPDATE] = config.dailyAutoUpdate
             prefs[Keys.LAST_APPLIED_TS] = config.lastAppliedTimestampMs
@@ -210,43 +249,168 @@ class WallpaperRepository(private val appContext: Context) {
     }
 
     /**
-     * Copies a user-selected image URI from the Android Photo Picker into internal storage,
-     * downscaling safely if huge so background midnight updates never run out of memory
-     * or fail due to expired URI permissions.
+     * Copies a user-selected image URI from the Android Photo Picker or file picker into internal
+     * storage, handling modern formats (HEIC/HEIF/AVIF/WebP/HDR), EXIF rotation, and one-shot
+     * content provider streams reliably across Android devices.
      */
     suspend fun persistPickedPhoto(uri: Uri): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
-            val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            appContext.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, boundsOpts)
-            } ?: error("Cannot read image stream")
-
             val maxDimension = 2400
-            var sampleSize = 1
+            val decoded = decodePickedUri(uri, maxDimension)
+                ?: error("Failed to decode selected image")
+
+            val softwareBitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                decoded.config == Bitmap.Config.HARDWARE
+            ) {
+                val copy = decoded.copy(Bitmap.Config.ARGB_8888, false)
+                decoded.recycle()
+                copy ?: error("Failed to copy hardware bitmap")
+            } else {
+                decoded
+            }
+
+            try {
+                appContext.filesDir.mkdirs()
+                val outFile = File(appContext.filesDir, "custom_wallpaper_${System.currentTimeMillis()}.jpg")
+                FileOutputStream(outFile).use { fos ->
+                    val ok = softwareBitmap.compress(Bitmap.CompressFormat.JPEG, 92, fos)
+                    if (!ok) error("Failed to write compressed wallpaper image")
+                }
+                if (!outFile.exists() || outFile.length() <= 0L) {
+                    error("Saved wallpaper file is empty")
+                }
+                // Clean up older custom wallpaper files only after the new file is safely written
+                appContext.filesDir.listFiles()?.forEach { file ->
+                    if (file.name.startsWith("custom_wallpaper_") && file.name != outFile.name) {
+                        file.delete()
+                    }
+                }
+                outFile.absolutePath
+            } finally {
+                if (!softwareBitmap.isRecycled) {
+                    softwareBitmap.recycle()
+                }
+            }
+        }.onFailure { err ->
+            Log.e(TAG, "persistPickedPhoto failed for uri=$uri", err)
+        }
+    }
+
+    private fun decodePickedUri(uri: Uri, maxDimension: Int): Bitmap? {
+        // 1. Copy URI bytes once into a temporary local file so one-shot ContentProvider streams
+        //    never fail on second reads and both ImageDecoder & BitmapFactory can seek freely.
+        val tempFile = copyUriToTempFile(uri)
+        try {
+            if (tempFile != null && tempFile.length() > 0L) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    val decoded = runCatching {
+                        decodeWithImageDecoder(ImageDecoder.createSource(tempFile), maxDimension)
+                    }.getOrNull()
+                    if (decoded != null) return decoded
+                }
+
+                val fallback = decodeLocalFileWithBitmapFactory(tempFile, maxDimension)
+                if (fallback != null) return fallback
+            }
+        } finally {
+            tempFile?.delete()
+        }
+
+        // 2. Fallback: decode directly from ContentResolver (covers virtual/cloud Photo Picker URIs)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val decoded = runCatching {
+                decodeWithImageDecoder(
+                    ImageDecoder.createSource(appContext.contentResolver, uri),
+                    maxDimension
+                )
+            }.getOrNull()
+            if (decoded != null) return decoded
+        }
+
+        // 3. Final fallback: direct single-pass BitmapFactory stream decode
+        return runCatching {
+            appContext.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream)
+            }
+        }.getOrNull()
+    }
+
+    private fun copyUriToTempFile(uri: Uri): File? {
+        appContext.cacheDir.mkdirs()
+        val tempFile = File.createTempFile("daymark_pick_", ".tmp", appContext.cacheDir)
+        val copied = runCatching {
+            appContext.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(tempFile).use { output -> input.copyTo(output) }
+                true
+            } ?: false
+        }.getOrDefault(false)
+
+        if (copied && tempFile.length() > 0L) return tempFile
+
+        val copiedViaAfd = runCatching {
+            appContext.contentResolver.openAssetFileDescriptor(uri, "r")?.use { afd ->
+                afd.createInputStream().use { input ->
+                    FileOutputStream(tempFile).use { output -> input.copyTo(output) }
+                }
+                true
+            } ?: false
+        }.getOrDefault(false)
+
+        if (copiedViaAfd && tempFile.length() > 0L) return tempFile
+
+        val copiedViaPfd = runCatching {
+            appContext.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
+                FileInputStream(pfd.fileDescriptor).use { input ->
+                    FileOutputStream(tempFile).use { output -> input.copyTo(output) }
+                }
+                true
+            } ?: false
+        }.getOrDefault(false)
+
+        if (copiedViaPfd && tempFile.length() > 0L) return tempFile
+
+        tempFile.delete()
+        return null
+    }
+
+    private fun decodeWithImageDecoder(source: ImageDecoder.Source, maxDimension: Int): Bitmap {
+        return ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            decoder.isMutableRequired = false
+            decoder.setOnPartialImageListener { true }
+            val srcW = info.size.width
+            val srcH = info.size.height
+            val largest = max(srcW, srcH)
+            if (largest > maxDimension && srcW > 0 && srcH > 0) {
+                val scale = maxDimension.toFloat() / largest.toFloat()
+                val targetW = (srcW * scale).roundToInt().coerceAtLeast(1)
+                val targetH = (srcH * scale).roundToInt().coerceAtLeast(1)
+                decoder.setTargetSize(targetW, targetH)
+            }
+        }
+    }
+
+    private fun decodeLocalFileWithBitmapFactory(file: File, maxDimension: Int): Bitmap? {
+        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, boundsOpts)
+
+        var sampleSize = 1
+        if (boundsOpts.outWidth > 0 && boundsOpts.outHeight > 0) {
             while (boundsOpts.outWidth / sampleSize > maxDimension ||
                 boundsOpts.outHeight / sampleSize > maxDimension
             ) {
                 sampleSize *= 2
             }
-
-            val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
-            val decoded: Bitmap = appContext.contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, decodeOpts)
-            } ?: error("Failed to decode image")
-
-            val outFile = File(appContext.filesDir, "custom_wallpaper_${System.currentTimeMillis()}.jpg")
-            // Clean up any previous custom wallpaper files to keep app storage tidy
-            appContext.filesDir.listFiles()?.forEach { file ->
-                if (file.name.startsWith("custom_wallpaper_") && file.name != outFile.name) {
-                    file.delete()
-                }
-            }
-
-            FileOutputStream(outFile).use { fos ->
-                decoded.compress(Bitmap.CompressFormat.JPEG, 92, fos)
-            }
-            decoded.recycle()
-            outFile.absolutePath
         }
+
+        val decodeOpts = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        return BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
+    }
+
+    companion object {
+        private const val TAG = "WallpaperRepository"
     }
 }

@@ -3,7 +3,9 @@ package com.example
 import com.example.model.AppAccent
 import com.example.model.CuratedWallpaperTemplates
 import com.example.model.CountDirection
+import com.example.model.ElementTransform
 import com.example.model.EpochDayUtil
+import com.example.model.PlacementScreen
 import com.example.model.ThemeMode
 import com.example.model.WallpaperConfig
 import org.junit.Assert.assertEquals
@@ -78,5 +80,23 @@ class ExampleUnitTest {
         )
         assertFalse(WallpaperConfig().useDynamicColor)
         assertTrue(CuratedWallpaperTemplates.all.size >= 8)
+    }
+
+    @Test
+    fun separateScreenLayoutsResolvesDistinctHomeAndLockTransforms() {
+        val homeCount = ElementTransform(xFraction = 0.35f, yFraction = 0.28f, scale = 1.1f, rotationDeg = 0f)
+        val lockCount = ElementTransform(xFraction = 0.50f, yFraction = 0.62f, scale = 0.9f, rotationDeg = 5f)
+
+        val shared = WallpaperConfig(
+            separateScreenLayouts = false,
+            countTransform = homeCount,
+            lockCountTransform = lockCount
+        )
+        assertEquals(homeCount, shared.countTransformFor(PlacementScreen.HOME))
+        assertEquals(homeCount, shared.countTransformFor(PlacementScreen.LOCK))
+
+        val split = shared.copy(separateScreenLayouts = true)
+        assertEquals(homeCount, split.countTransformFor(PlacementScreen.HOME))
+        assertEquals(lockCount, split.countTransformFor(PlacementScreen.LOCK))
     }
 }

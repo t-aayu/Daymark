@@ -37,7 +37,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Pinch
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.Icon
@@ -86,6 +89,7 @@ import com.example.model.DesignStyle
 import com.example.model.EditableLayer
 import com.example.model.ElementTransform
 import com.example.model.EpochDayUtil
+import com.example.model.PlacementScreen
 import com.example.model.TextAlignOption
 import com.example.model.WallpaperConfig
 import com.example.render.WallpaperDesignMetrics
@@ -103,11 +107,13 @@ fun InteractiveWallpaperStage(
     config: WallpaperConfig,
     todayEpochDay: Long,
     selectedLayer: EditableLayer,
+    editingScreen: PlacementScreen,
     isCleanPreview: Boolean,
     showLockClockOverlay: Boolean,
     isSnappedCenterX: Boolean,
     isSnappedCenterY: Boolean,
     onSelectLayer: (EditableLayer) -> Unit,
+    onSelectPlacementMode: (separate: Boolean, screen: PlacementScreen) -> Unit,
     onGestureStart: (EditableLayer) -> Unit,
     onTransformGesture: (EditableLayer, Float, Float, Float, Float) -> Unit,
     onGestureEnd: () -> Unit,
@@ -120,6 +126,20 @@ fun InteractiveWallpaperStage(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
+        // Quick screen placement switcher: Same vs separate Home & Lock layout
+        AnimatedVisibility(
+            visible = !isCleanPreview,
+            enter = fadeIn(),
+            exit = fadeOut()
+        ) {
+            PlacementModeSwitcherBar(
+                separateScreenLayouts = config.separateScreenLayouts,
+                editingScreen = editingScreen,
+                onSelectPlacementMode = onSelectPlacementMode,
+                modifier = Modifier.padding(bottom = if (compactControls) 6.dp else 8.dp)
+            )
+        }
+
         // Framed proportional phone wallpaper canvas
         BoxWithConstraints(
             modifier = Modifier
@@ -153,6 +173,7 @@ fun InteractiveWallpaperStage(
                     config = config,
                     todayEpochDay = todayEpochDay,
                     selectedLayer = selectedLayer,
+                    editingScreen = editingScreen,
                     isCleanPreview = isCleanPreview,
                     showLockClockOverlay = showLockClockOverlay,
                     isSnappedCenterX = isSnappedCenterX,
@@ -202,6 +223,92 @@ fun InteractiveWallpaperStage(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PlacementModeSwitcherBar(
+    separateScreenLayouts: Boolean,
+    editingScreen: PlacementScreen,
+    onSelectPlacementMode: (separate: Boolean, screen: PlacementScreen) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier
+                .horizontalScroll(rememberScrollState())
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            PlacementModeChip(
+                label = stringResource(R.string.placement_same),
+                icon = Icons.Rounded.PhoneAndroid,
+                selected = !separateScreenLayouts,
+                onClick = { onSelectPlacementMode(false, PlacementScreen.HOME) },
+                testTag = "placement_mode_same"
+            )
+            PlacementModeChip(
+                label = stringResource(R.string.placement_home),
+                icon = Icons.Rounded.Home,
+                selected = separateScreenLayouts && editingScreen == PlacementScreen.HOME,
+                onClick = { onSelectPlacementMode(true, PlacementScreen.HOME) },
+                testTag = "placement_mode_home"
+            )
+            PlacementModeChip(
+                label = stringResource(R.string.placement_lock),
+                icon = Icons.Rounded.Lock,
+                selected = separateScreenLayouts && editingScreen == PlacementScreen.LOCK,
+                onClick = { onSelectPlacementMode(true, PlacementScreen.LOCK) },
+                testTag = "placement_mode_lock"
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlacementModeChip(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit,
+    testTag: String
+) {
+    val bg = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+    val content = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(999.dp),
+        color = bg,
+        modifier = Modifier
+            .height(30.dp)
+            .testTag(testTag)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = content,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = content,
+                maxLines = 1,
+                softWrap = false
+            )
         }
     }
 }
@@ -310,6 +417,7 @@ private fun WallpaperCanvasFrame(
     config: WallpaperConfig,
     todayEpochDay: Long,
     selectedLayer: EditableLayer,
+    editingScreen: PlacementScreen,
     isCleanPreview: Boolean,
     showLockClockOverlay: Boolean,
     isSnappedCenterX: Boolean,
@@ -323,6 +431,7 @@ private fun WallpaperCanvasFrame(
 ) {
     val latestConfig by rememberUpdatedState(config)
     val latestSelectedLayer by rememberUpdatedState(selectedLayer)
+    val latestEditingScreen by rememberUpdatedState(editingScreen)
     val latestOnStart by rememberUpdatedState(onGestureStart)
     val latestOnTransform by rememberUpdatedState(onTransformGesture)
     val latestOnEnd by rememberUpdatedState(onGestureEnd)
@@ -379,15 +488,17 @@ private fun WallpaperCanvasFrame(
                         val activeTarget: EditableLayer = if (cfg.linkElements) {
                             EditableLayer.LINKED
                         } else {
+                            val activeCount = cfg.countTransformFor(latestEditingScreen)
+                            val activeEvent = cfg.eventTransformFor(latestEditingScreen)
                             val nx = down.position.x / w
                             val ny = down.position.y / h
                             val distCount = hypot(
-                                (nx - cfg.countTransform.xFraction).toDouble(),
-                                ((ny - cfg.countTransform.yFraction) * 1.4).toDouble()
+                                (nx - activeCount.xFraction).toDouble(),
+                                ((ny - activeCount.yFraction) * 1.4).toDouble()
                             )
                             val distEvent = hypot(
-                                (nx - cfg.eventTransform.xFraction).toDouble(),
-                                ((ny - cfg.eventTransform.yFraction) * 1.4).toDouble()
+                                (nx - activeEvent.xFraction).toDouble(),
+                                ((ny - activeEvent.yFraction) * 1.4).toDouble()
                             )
                             // If tapping reasonably near either element, activate the closer one;
                             // otherwise keep current selection so 2-finger pinch anywhere works smoothly!
@@ -519,14 +630,16 @@ private fun WallpaperCanvasFrame(
             }
 
             // 5. Interactive Count Text Element
+            val activeCountTransform = config.countTransformFor(editingScreen)
+            val activeEventTransform = config.eventTransformFor(editingScreen)
             val countSelected = !isCleanPreview && (config.linkElements || selectedLayer == EditableLayer.COUNT)
             PositionedCanvasElement(
-                transform = config.countTransform,
+                transform = activeCountTransform,
                 canvasWidthPx = canvasWidthPx,
                 canvasHeightPx = canvasHeightPx,
                 isSelected = countSelected,
                 badgeLabel = if (!isCleanPreview && selectedLayer == EditableLayer.COUNT) {
-                    "${(config.countTransform.scale * 100).roundToInt()}%"
+                    "${(activeCountTransform.scale * 100).roundToInt()}%"
                 } else null
             ) {
                 CountBlockPreview(
@@ -539,12 +652,12 @@ private fun WallpaperCanvasFrame(
             // 6. Interactive Event Text Element
             val eventSelected = !isCleanPreview && (config.linkElements || selectedLayer == EditableLayer.EVENT)
             PositionedCanvasElement(
-                transform = config.eventTransform,
+                transform = activeEventTransform,
                 canvasWidthPx = canvasWidthPx,
                 canvasHeightPx = canvasHeightPx,
                 isSelected = eventSelected,
                 badgeLabel = if (!isCleanPreview && selectedLayer == EditableLayer.EVENT) {
-                    "${(config.eventTransform.scale * 100).roundToInt()}%"
+                    "${(activeEventTransform.scale * 100).roundToInt()}%"
                 } else null
             ) {
                 EventBlockPreview(

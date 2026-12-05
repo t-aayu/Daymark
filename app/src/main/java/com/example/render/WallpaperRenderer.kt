@@ -20,6 +20,7 @@ import com.example.data.WallpaperRepository
 import com.example.model.BackdropPreset
 import com.example.model.DesignStyle
 import com.example.model.EpochDayUtil
+import com.example.model.PlacementScreen
 import com.example.model.TextAlignOption
 import com.example.model.WallpaperConfig
 import com.example.model.WallpaperTarget
@@ -48,18 +49,54 @@ object WallpaperRenderer {
         config: WallpaperConfig
     ): Result<Long> = withContext(Dispatchers.Default) {
         runCatching {
-            val bitmap = renderWallpaperBitmap(context, config)
-            try {
-                val manager = WallpaperManager.getInstance(context)
-                val flags = when (config.wallpaperTarget) {
-                    WallpaperTarget.HOME -> WallpaperManager.FLAG_SYSTEM
-                    WallpaperTarget.LOCK -> WallpaperManager.FLAG_LOCK
-                    WallpaperTarget.BOTH -> WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK
+            val manager = WallpaperManager.getInstance(context)
+            when (config.wallpaperTarget) {
+                WallpaperTarget.HOME -> {
+                    val homeBitmap = renderWallpaperBitmap(context, config, PlacementScreen.HOME)
+                    try {
+                        manager.setBitmap(homeBitmap, null, true, WallpaperManager.FLAG_SYSTEM)
+                    } finally {
+                        if (!homeBitmap.isRecycled) homeBitmap.recycle()
+                    }
                 }
-                manager.setBitmap(bitmap, null, true, flags)
-            } finally {
-                if (!bitmap.isRecycled) {
-                    bitmap.recycle()
+
+                WallpaperTarget.LOCK -> {
+                    val lockBitmap = renderWallpaperBitmap(context, config, PlacementScreen.LOCK)
+                    try {
+                        manager.setBitmap(lockBitmap, null, true, WallpaperManager.FLAG_LOCK)
+                    } finally {
+                        if (!lockBitmap.isRecycled) lockBitmap.recycle()
+                    }
+                }
+
+                WallpaperTarget.BOTH -> {
+                    if (config.separateScreenLayouts) {
+                        val homeBitmap = renderWallpaperBitmap(context, config, PlacementScreen.HOME)
+                        try {
+                            manager.setBitmap(homeBitmap, null, true, WallpaperManager.FLAG_SYSTEM)
+                        } finally {
+                            if (!homeBitmap.isRecycled) homeBitmap.recycle()
+                        }
+
+                        val lockBitmap = renderWallpaperBitmap(context, config, PlacementScreen.LOCK)
+                        try {
+                            manager.setBitmap(lockBitmap, null, true, WallpaperManager.FLAG_LOCK)
+                        } finally {
+                            if (!lockBitmap.isRecycled) lockBitmap.recycle()
+                        }
+                    } else {
+                        val sharedBitmap = renderWallpaperBitmap(context, config, PlacementScreen.HOME)
+                        try {
+                            manager.setBitmap(
+                                sharedBitmap,
+                                null,
+                                true,
+                                WallpaperManager.FLAG_SYSTEM or WallpaperManager.FLAG_LOCK
+                            )
+                        } finally {
+                            if (!sharedBitmap.isRecycled) sharedBitmap.recycle()
+                        }
+                    }
                 }
             }
             val now = System.currentTimeMillis()
@@ -71,7 +108,8 @@ object WallpaperRenderer {
 
     fun renderWallpaperBitmap(
         context: Context,
-        config: WallpaperConfig
+        config: WallpaperConfig,
+        screen: PlacementScreen = PlacementScreen.HOME
     ): Bitmap {
         val metrics = context.resources.displayMetrics
         val rawW = min(metrics.widthPixels, metrics.heightPixels).coerceAtLeast(1080)
@@ -123,13 +161,14 @@ object WallpaperRenderer {
         val textColor = config.textColorArgb.toInt()
         val accentColor = config.accentColorArgb.toInt()
 
-        // 4. Draw Count Element at normalized coordinates
+        // 4. Draw Count Element at normalized coordinates for the target screen
         drawCountElement(
             canvas = canvas,
             canvasWidth = width.toFloat(),
             canvasHeight = height.toFloat(),
             text = computed.primaryCountText,
             config = config,
+            screen = screen,
             typeface = typeface,
             textColor = textColor,
             accentColor = accentColor
@@ -145,6 +184,7 @@ object WallpaperRenderer {
             showProgress = config.showProgressBar || config.designStyle == DesignStyle.PROGRESS_CARD,
             progressFraction = computed.progressFraction,
             config = config,
+            screen = screen,
             typeface = typeface,
             textColor = textColor,
             accentColor = accentColor
@@ -159,11 +199,12 @@ object WallpaperRenderer {
         canvasHeight: Float,
         text: String,
         config: WallpaperConfig,
+        screen: PlacementScreen,
         typeface: Typeface,
         textColor: Int,
         accentColor: Int
     ) {
-        val transform = config.countTransform.clamped()
+        val transform = config.countTransformFor(screen).clamped()
         val cx = transform.xFraction * canvasWidth
         val cy = transform.yFraction * canvasHeight
         val baseSize = canvasWidth * WallpaperDesignMetrics.COUNT_FONT_WIDTH_RATIO * config.font.countScaleMultiplier
@@ -235,11 +276,12 @@ object WallpaperRenderer {
         showProgress: Boolean,
         progressFraction: Float,
         config: WallpaperConfig,
+        screen: PlacementScreen,
         typeface: Typeface,
         textColor: Int,
         accentColor: Int
     ) {
-        val transform = config.eventTransform.clamped()
+        val transform = config.eventTransformFor(screen).clamped()
         val cx = transform.xFraction * canvasWidth
         val cy = transform.yFraction * canvasHeight
         val baseSize = canvasWidth * WallpaperDesignMetrics.EVENT_FONT_WIDTH_RATIO

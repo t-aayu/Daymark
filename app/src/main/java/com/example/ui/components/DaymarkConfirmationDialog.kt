@@ -37,6 +37,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.model.PlacementScreen
 import com.example.ui.theme.LocalDaymarkBrandColors
 import com.example.viewmodel.PendingConfirmation
 
@@ -45,6 +46,8 @@ fun DaymarkConfirmationDialog(
     confirmation: PendingConfirmation?,
     countdownSummary: String,
     targetDisplayName: String,
+    separateScreenLayouts: Boolean = false,
+    editingScreen: PlacementScreen = PlacementScreen.HOME,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -80,13 +83,20 @@ fun DaymarkConfirmationDialog(
             isDestructive = true
         )
 
-        is PendingConfirmation.ResetTextLayout -> ConfirmationDialogSpec(
-            icon = Icons.Rounded.RestartAlt,
-            title = stringResource(R.string.confirm_reset_layout_title),
-            body = stringResource(R.string.confirm_reset_layout_body),
-            confirmLabel = stringResource(R.string.confirm_reset_action),
-            isDestructive = true
-        )
+        is PendingConfirmation.ResetTextLayout -> {
+            val (titleRes, bodyRes) = when {
+                !separateScreenLayouts -> R.string.confirm_reset_layout_title to R.string.confirm_reset_layout_body
+                editingScreen == PlacementScreen.LOCK -> R.string.confirm_reset_lock_layout_title to R.string.confirm_reset_lock_layout_body
+                else -> R.string.confirm_reset_home_layout_title to R.string.confirm_reset_home_layout_body
+            }
+            ConfirmationDialogSpec(
+                icon = Icons.Rounded.RestartAlt,
+                title = stringResource(titleRes),
+                body = stringResource(bodyRes),
+                confirmLabel = stringResource(R.string.confirm_reset_action),
+                isDestructive = true
+            )
+        }
 
         is PendingConfirmation.StartNewEvent -> ConfirmationDialogSpec(
             icon = Icons.Rounded.AddCircleOutline,

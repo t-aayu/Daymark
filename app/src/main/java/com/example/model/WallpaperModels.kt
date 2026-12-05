@@ -95,6 +95,11 @@ enum class WallpaperTarget(val displayName: String) {
     BOTH("Both")
 }
 
+enum class PlacementScreen(val displayName: String) {
+    HOME("Home"),
+    LOCK("Lock")
+}
+
 enum class ThemeMode(val displayName: String) {
     DARK("Dark"),
     LIGHT("Light"),
@@ -332,6 +337,19 @@ data class WallpaperConfig(
         scale = 1.0f,
         rotationDeg = 0f
     ),
+    val separateScreenLayouts: Boolean = false,
+    val lockCountTransform: ElementTransform = ElementTransform(
+        xFraction = 0.5f,
+        yFraction = 0.54f,
+        scale = 1.0f,
+        rotationDeg = 0f
+    ),
+    val lockEventTransform: ElementTransform = ElementTransform(
+        xFraction = 0.5f,
+        yFraction = 0.65f,
+        scale = 1.0f,
+        rotationDeg = 0f
+    ),
     val wallpaperTarget: WallpaperTarget = WallpaperTarget.BOTH,
     val dailyAutoUpdate: Boolean = true,
     val lastAppliedTimestampMs: Long = 0L,
@@ -339,7 +357,13 @@ data class WallpaperConfig(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val appAccent: AppAccent = AppAccent.DAYMARK_BLUE,
     val useDynamicColor: Boolean = false
-)
+) {
+    fun countTransformFor(screen: PlacementScreen): ElementTransform =
+        if (separateScreenLayouts && screen == PlacementScreen.LOCK) lockCountTransform else countTransform
+
+    fun eventTransformFor(screen: PlacementScreen): ElementTransform =
+        if (separateScreenLayouts && screen == PlacementScreen.LOCK) lockEventTransform else eventTransform
+}
 
 data class ComputedCountdown(
     val daysCount: Long,

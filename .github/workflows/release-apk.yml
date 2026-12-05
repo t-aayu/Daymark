@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       version_tag:
-        description: "Release tag name (e.g. v1.0.0)"
+        description: "Release tag name (e.g. v2.0.2)"
         required: true
-        default: "v1.0.0"
+        default: "v2.0.2"
       build_type:
         description: "APK build variant (auto uses release when keystore secrets exist, else debug)"
         required: true
@@ -74,7 +74,7 @@ jobs:
           if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
             TAG="${GITHUB_REF_NAME}"
           else
-            TAG="${INPUT_TAG:-v1.0.0}"
+            TAG="${INPUT_TAG:-v2.0.2}"
           fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 

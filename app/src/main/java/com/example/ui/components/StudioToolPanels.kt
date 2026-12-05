@@ -43,6 +43,7 @@ import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.FormatAlignCenter
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Lock
@@ -98,6 +99,7 @@ import com.example.model.CountDirection
 import com.example.model.DesignStyle
 import com.example.model.EditableLayer
 import com.example.model.EpochDayUtil
+import com.example.model.PlacementScreen
 import com.example.model.TextAlignOption
 import com.example.model.WallpaperConfig
 import com.example.model.WallpaperFont
@@ -567,6 +569,7 @@ fun PhotoEditorPanel(
     config: WallpaperConfig,
     isImportingPhoto: Boolean,
     onPickCustomPhoto: () -> Unit,
+    onBrowseFiles: () -> Unit,
     onOpenAiAppLauncher: () -> Unit,
     onSelectPreset: (BackdropPreset) -> Unit,
     onScrimChange: (Float) -> Unit,
@@ -631,6 +634,31 @@ fun PhotoEditorPanel(
                     )
                 }
             }
+        }
+
+        // Secondary Zero-Permission File Browser (SAF) for Downloads / Storage folders
+        OutlinedButton(
+            onClick = onBrowseFiles,
+            enabled = !isImportingPhoto,
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("browse_storage_files_button")
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.FolderOpen,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = stringResource(R.string.action_browse_files),
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                softWrap = false
+            )
         }
 
         // Launch Installed AI App with Image Prompt CTA
@@ -808,6 +836,8 @@ private fun BackdropThumbnailCard(
 fun StyleEditorPanel(
     config: WallpaperConfig,
     selectedLayer: EditableLayer,
+    editingScreen: PlacementScreen,
+    onSelectPlacementMode: (separate: Boolean, screen: PlacementScreen) -> Unit,
     onSelectFont: (WallpaperFont) -> Unit,
     onSelectDesignStyle: (DesignStyle) -> Unit,
     onSelectColor: (Long) -> Unit,
@@ -820,8 +850,8 @@ fun StyleEditorPanel(
 ) {
     val scroll = rememberScrollState()
     val activeScale = when (selectedLayer) {
-        EditableLayer.EVENT -> config.eventTransform.scale
-        else -> config.countTransform.scale
+        EditableLayer.EVENT -> config.eventTransformFor(editingScreen).scale
+        else -> config.countTransformFor(editingScreen).scale
     }
 
     Column(
@@ -1002,6 +1032,104 @@ fun StyleEditorPanel(
                     maxLines = 1,
                     softWrap = false
                 )
+            }
+        }
+
+        // Separate Home & Lock Screen Text Placement Control
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = BorderStroke(
+                1.dp,
+                if (config.separateScreenLayouts) MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                else MaterialTheme.colorScheme.outlineVariant
+            ),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.label_separate_screen_layouts),
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = stringResource(R.string.subtitle_separate_screen_layouts),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = config.separateScreenLayouts,
+                        onCheckedChange = { enabled ->
+                            onSelectPlacementMode(enabled, if (enabled) editingScreen else PlacementScreen.HOME)
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                            checkedTrackColor = MaterialTheme.colorScheme.primary
+                        ),
+                        modifier = Modifier.testTag("toggle_separate_screen_layouts")
+                    )
+                }
+
+                if (config.separateScreenLayouts) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        PlacementScreen.entries.forEach { screen ->
+                            val selected = editingScreen == screen
+                            Surface(
+                                onClick = { onSelectPlacementMode(true, screen) },
+                                shape = RoundedCornerShape(10.dp),
+                                color = if (selected) MaterialTheme.colorScheme.primaryContainer
+                                else MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.outline
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(38.dp)
+                                    .testTag("style_edit_screen_${screen.name.lowercase()}")
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = if (screen == PlacementScreen.HOME) Icons.Rounded.Home else Icons.Rounded.Lock,
+                                        contentDescription = null,
+                                        tint = if (selected) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = if (screen == PlacementScreen.HOME) {
+                                            stringResource(R.string.apply_option_home_title)
+                                        } else {
+                                            stringResource(R.string.apply_option_lock_title)
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = if (selected) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
 

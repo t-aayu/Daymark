@@ -27,6 +27,12 @@
     <string name="layer_event">Event</string>
     <string name="layer_mode_linked">Move Together</string>
     <string name="layer_mode_separate">Separate Layers</string>
+    <string name="placement_same">Same</string>
+    <string name="placement_home">Home</string>
+    <string name="placement_lock">Lock</string>
+    <string name="label_separate_screen_layouts">Separate Home &amp; Lock placement</string>
+    <string name="subtitle_separate_screen_layouts">Position and resize text independently on each screen</string>
+    <string name="action_browse_files">Browse Storage Files</string>
 
     <!-- Event tab -->
     <string name="section_countdown_mode">Count Direction</string>
@@ -156,7 +162,7 @@
     <string name="subtitle_dynamic_color">Adapt surfaces and accents to your device wallpaper with Material You</string>
     <string name="subtitle_dynamic_color_unavailable">Requires Android 12 or newer</string>
     <string name="section_settings_about">About &amp; Privacy</string>
-    <string name="about_app_version">Daymark · Version 1.0</string>
+    <string name="about_app_version">Daymark · Version 2.0.2</string>
     <string name="about_app_description">Daily midnight countdown wallpaper studio with custom photo backgrounds, bundled typography, and intuitive two-finger gesture editing.</string>
     <string name="privacy_title">Privacy &amp; On-Device Storage</string>
     <string name="privacy_body">Daymark works 100% locally on your device. Your countdown events, preferences, and chosen background photos are stored privately on-device using Room and DataStore—never uploaded, tracked, or shared. Photos are selected via the zero-permission Android Photo Picker, and only SET_WALLPAPER and RECEIVE_BOOT_COMPLETED are used to refresh your wallpaper at midnight.</string>
@@ -201,6 +207,10 @@
 
     <string name="confirm_reset_layout_title">Reset Text Layout?</string>
     <string name="confirm_reset_layout_body">Reset the position, scale, and rotation of both countdown elements back to the default layout?</string>
+    <string name="confirm_reset_home_layout_title">Reset Home Screen Layout?</string>
+    <string name="confirm_reset_home_layout_body">Reset the Home screen text position, scale, and rotation back to default? Your Lock screen layout will stay unchanged.</string>
+    <string name="confirm_reset_lock_layout_title">Reset Lock Screen Layout?</string>
+    <string name="confirm_reset_lock_layout_body">Reset the Lock screen text position, scale, and rotation back to default? Your Home screen layout will stay unchanged.</string>
     <string name="confirm_reset_action">Reset</string>
 
     <string name="confirm_new_event_title">Start New Countdown?</string>

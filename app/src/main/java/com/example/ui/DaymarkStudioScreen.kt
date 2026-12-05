@@ -157,10 +157,24 @@ fun DaymarkStudioScreen(
         }
     )
 
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+        onResult = { uri ->
+            uri?.let {
+                viewModel.onCustomPhotoSelected(it)
+                viewModel.openStudio(StudioTab.PHOTO)
+            }
+        }
+    )
+
     val launchPhotoPicker: () -> Unit = {
         photoPickerLauncher.launch(
             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
         )
+    }
+
+    val launchFilePicker: () -> Unit = {
+        filePickerLauncher.launch(arrayOf("image/*"))
     }
 
     LaunchedEffect(uiState.snackbarMessage) {
@@ -309,6 +323,7 @@ fun DaymarkStudioScreen(
                                             uiState = uiState,
                                             viewModel = viewModel,
                                             onPickPhoto = launchPhotoPicker,
+                                            onBrowseFiles = launchFilePicker,
                                             onOpenAiAppLauncher = openAiLauncher
                                         )
                                     } else {
@@ -317,6 +332,7 @@ fun DaymarkStudioScreen(
                                             viewModel = viewModel,
                                             isImeVisible = isImeVisible,
                                             onPickPhoto = launchPhotoPicker,
+                                            onBrowseFiles = launchFilePicker,
                                             onOpenAiAppLauncher = openAiLauncher
                                         )
                                     }
@@ -411,6 +427,8 @@ fun DaymarkStudioScreen(
                 confirmation = uiState.pendingConfirmation,
                 countdownSummary = "${computed.primaryCountText} ${computed.eventLineText}".trim(),
                 targetDisplayName = targetScreenLabel,
+                separateScreenLayouts = uiState.config.separateScreenLayouts,
+                editingScreen = uiState.editingScreen,
                 onConfirm = viewModel::confirmPendingAction,
                 onDismiss = viewModel::dismissConfirmation
             )
@@ -545,6 +563,7 @@ private fun CompactStudioContent(
     viewModel: DaymarkViewModel,
     isImeVisible: Boolean,
     onPickPhoto: () -> Unit,
+    onBrowseFiles: () -> Unit,
     onOpenAiAppLauncher: () -> Unit
 ) {
     val isInspectorOpen = uiState.activeTab != null && !uiState.isCleanPreview
@@ -564,11 +583,13 @@ private fun CompactStudioContent(
                 config = uiState.config,
                 todayEpochDay = uiState.todayEpochDay,
                 selectedLayer = uiState.selectedLayer,
+                editingScreen = uiState.editingScreen,
                 isCleanPreview = uiState.isCleanPreview || isImeVisible,
                 showLockClockOverlay = uiState.showLockClockOverlay && !isImeVisible,
                 isSnappedCenterX = uiState.isSnappedCenterX,
                 isSnappedCenterY = uiState.isSnappedCenterY,
                 onSelectLayer = viewModel::selectLayer,
+                onSelectPlacementMode = viewModel::selectPlacementMode,
                 onGestureStart = viewModel::onGestureStart,
                 onTransformGesture = viewModel::onTransformGesture,
                 onGestureEnd = viewModel::onGestureEnd,
@@ -622,6 +643,7 @@ private fun CompactStudioContent(
                             uiState = uiState,
                             viewModel = viewModel,
                             onPickPhoto = onPickPhoto,
+                            onBrowseFiles = onBrowseFiles,
                             onOpenAiAppLauncher = onOpenAiAppLauncher
                         )
                     }
@@ -636,6 +658,7 @@ private fun WideStudioContent(
     uiState: DaymarkUiState,
     viewModel: DaymarkViewModel,
     onPickPhoto: () -> Unit,
+    onBrowseFiles: () -> Unit,
     onOpenAiAppLauncher: () -> Unit
 ) {
     val brand = LocalDaymarkBrandColors.current
@@ -650,11 +673,13 @@ private fun WideStudioContent(
             config = uiState.config,
             todayEpochDay = uiState.todayEpochDay,
             selectedLayer = uiState.selectedLayer,
+            editingScreen = uiState.editingScreen,
             isCleanPreview = uiState.isCleanPreview,
             showLockClockOverlay = uiState.showLockClockOverlay,
             isSnappedCenterX = uiState.isSnappedCenterX,
             isSnappedCenterY = uiState.isSnappedCenterY,
             onSelectLayer = viewModel::selectLayer,
+            onSelectPlacementMode = viewModel::selectPlacementMode,
             onGestureStart = viewModel::onGestureStart,
             onTransformGesture = viewModel::onTransformGesture,
             onGestureEnd = viewModel::onGestureEnd,
@@ -687,6 +712,7 @@ private fun WideStudioContent(
                     uiState = uiState,
                     viewModel = viewModel,
                     onPickPhoto = onPickPhoto,
+                    onBrowseFiles = onBrowseFiles,
                     onOpenAiAppLauncher = onOpenAiAppLauncher,
                     modifier = Modifier.weight(1f)
                 )
@@ -1007,6 +1033,7 @@ private fun StudioInspectorContent(
     uiState: DaymarkUiState,
     viewModel: DaymarkViewModel,
     onPickPhoto: () -> Unit,
+    onBrowseFiles: () -> Unit,
     onOpenAiAppLauncher: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1033,6 +1060,7 @@ private fun StudioInspectorContent(
             config = uiState.config,
             isImportingPhoto = uiState.isImportingPhoto,
             onPickCustomPhoto = onPickPhoto,
+            onBrowseFiles = onBrowseFiles,
             onOpenAiAppLauncher = onOpenAiAppLauncher,
             onSelectPreset = viewModel::selectBackdropPreset,
             onScrimChange = viewModel::updateScrimAlpha,
@@ -1042,6 +1070,8 @@ private fun StudioInspectorContent(
         StudioTab.STYLE -> StyleEditorPanel(
             config = uiState.config,
             selectedLayer = uiState.selectedLayer,
+            editingScreen = uiState.editingScreen,
+            onSelectPlacementMode = viewModel::selectPlacementMode,
             onSelectFont = viewModel::selectFont,
             onSelectDesignStyle = viewModel::selectDesignStyle,
             onSelectColor = viewModel::selectTextColor,

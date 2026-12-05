@@ -17,6 +17,7 @@ import com.example.model.EditableLayer
 import com.example.model.ElementTransform
 import com.example.model.EpochDayUtil
 import com.example.model.MidnightClockSnapshot
+import com.example.model.PlacementScreen
 import com.example.model.TextAlignOption
 import com.example.model.ThemeMode
 import com.example.model.WallpaperConfig
@@ -75,6 +76,7 @@ data class DaymarkUiState(
     val isSettingsOpen: Boolean = false,
     val activeTab: StudioTab? = StudioTab.EVENT,
     val selectedLayer: EditableLayer = EditableLayer.COUNT,
+    val editingScreen: PlacementScreen = PlacementScreen.HOME,
     val isCleanPreview: Boolean = false,
     val showLockClockOverlay: Boolean = true,
     val showApplyTargetSheet: Boolean = false,
@@ -331,6 +333,19 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
         }
     }
 
+    fun selectPlacementMode(separate: Boolean, screen: PlacementScreen = _uiState.value.editingScreen) {
+        _uiState.update { state ->
+            val targetScreen = if (separate) screen else PlacementScreen.HOME
+            val updated = state.config.copy(separateScreenLayouts = separate)
+            schedulePersist(updated)
+            state.copy(
+                config = updated,
+                editingScreen = targetScreen,
+                showLockClockOverlay = if (separate) targetScreen == PlacementScreen.LOCK else state.showLockClockOverlay
+            )
+        }
+    }
+
     fun onGestureStart(targetLayer: EditableLayer) {
         _uiState.update { state ->
             val effectiveLayer = if (state.config.linkElements) EditableLayer.LINKED else targetLayer
@@ -347,6 +362,9 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
     ) {
         _uiState.update { state ->
             val effectiveLayer = if (state.config.linkElements) EditableLayer.LINKED else targetLayer
+            val isEditingLock = state.config.separateScreenLayouts && state.editingScreen == PlacementScreen.LOCK
+            val currentCount = state.config.countTransformFor(state.editingScreen)
+            val currentEvent = state.config.eventTransformFor(state.editingScreen)
             var snapX = false
             var snapY = false
 
@@ -374,16 +392,19 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
                 )
             }
 
+            fun withTransforms(newCount: ElementTransform, newEvent: ElementTransform): WallpaperConfig =
+                if (isEditingLock) {
+                    state.config.copy(lockCountTransform = newCount, lockEventTransform = newEvent)
+                } else {
+                    state.config.copy(countTransform = newCount, eventTransform = newEvent)
+                }
+
             val updatedConfig = when (effectiveLayer) {
-                EditableLayer.COUNT -> state.config.copy(
-                    countTransform = applyDelta(state.config.countTransform)
-                )
-                EditableLayer.EVENT -> state.config.copy(
-                    eventTransform = applyDelta(state.config.eventTransform)
-                )
+                EditableLayer.COUNT -> withTransforms(applyDelta(currentCount), currentEvent)
+                EditableLayer.EVENT -> withTransforms(currentCount, applyDelta(currentEvent))
                 EditableLayer.LINKED -> {
-                    val c = state.config.countTransform
-                    val e = state.config.eventTransform
+                    val c = currentCount
+                    val e = currentEvent
                     val midX = (c.xFraction + e.xFraction) / 2f
                     val midY = (c.yFraction + e.yFraction) / 2f
                     var nextMidX = (midX + dxFraction).coerceIn(0.12f, 0.88f)
@@ -406,14 +427,14 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
                         if (abs(it) < 2.2f && abs(rotationDeltaDeg) > 0.01f) 0f else it.coerceIn(-45f, 45f)
                     }
 
-                    state.config.copy(
-                        countTransform = ElementTransform(
+                    withTransforms(
+                        newCount = ElementTransform(
                             xFraction = (c.xFraction + appliedDx).coerceIn(0.08f, 0.92f),
                             yFraction = nextCountY.coerceIn(0.08f, 0.92f),
                             scale = (c.scale * zoomFactor).coerceIn(0.45f, 2.8f),
                             rotationDeg = nextRot
                         ),
-                        eventTransform = ElementTransform(
+                        newEvent = ElementTransform(
                             xFraction = (e.xFraction + appliedDx).coerceIn(0.08f, 0.92f),
                             yFraction = nextEventY.coerceIn(0.08f, 0.92f),
                             scale = (e.scale * zoomFactor).coerceIn(0.45f, 2.8f),
@@ -439,17 +460,18 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
     fun setActiveScale(scale: Float) {
         val clamped = scale.coerceIn(0.45f, 2.8f)
         _uiState.update { state ->
-            val updated = when (state.selectedLayer) {
-                EditableLayer.COUNT -> state.config.copy(
-                    countTransform = state.config.countTransform.copy(scale = clamped)
-                )
-                EditableLayer.EVENT -> state.config.copy(
-                    eventTransform = state.config.eventTransform.copy(scale = clamped)
-                )
-                EditableLayer.LINKED -> state.config.copy(
-                    countTransform = state.config.countTransform.copy(scale = clamped),
-                    eventTransform = state.config.eventTransform.copy(scale = clamped)
-                )
+            val isEditingLock = state.config.separateScreenLayouts && state.editingScreen == PlacementScreen.LOCK
+            val curCount = state.config.countTransformFor(state.editingScreen)
+            val curEvent = state.config.eventTransformFor(state.editingScreen)
+            val (nextCount, nextEvent) = when (state.selectedLayer) {
+                EditableLayer.COUNT -> curCount.copy(scale = clamped) to curEvent
+                EditableLayer.EVENT -> curCount to curEvent.copy(scale = clamped)
+                EditableLayer.LINKED -> curCount.copy(scale = clamped) to curEvent.copy(scale = clamped)
+            }
+            val updated = if (isEditingLock) {
+                state.config.copy(lockCountTransform = nextCount, lockEventTransform = nextEvent)
+            } else {
+                state.config.copy(countTransform = nextCount, eventTransform = nextEvent)
             }
             schedulePersist(updated)
             state.copy(config = updated)
@@ -461,11 +483,20 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun resetLayout() {
+        val state = _uiState.value
+        val isEditingLock = state.config.separateScreenLayouts && state.editingScreen == PlacementScreen.LOCK
         updateConfig {
-            it.copy(
-                countTransform = ElementTransform(0.5f, 0.38f, 1.0f, 0f),
-                eventTransform = ElementTransform(0.5f, 0.49f, 1.0f, 0f)
-            )
+            if (isEditingLock) {
+                it.copy(
+                    lockCountTransform = ElementTransform(0.5f, 0.54f, 1.0f, 0f),
+                    lockEventTransform = ElementTransform(0.5f, 0.65f, 1.0f, 0f)
+                )
+            } else {
+                it.copy(
+                    countTransform = ElementTransform(0.5f, 0.38f, 1.0f, 0f),
+                    eventTransform = ElementTransform(0.5f, 0.49f, 1.0f, 0f)
+                )
+            }
         }
         showMessage(appContext.getString(R.string.msg_layout_reset))
     }
