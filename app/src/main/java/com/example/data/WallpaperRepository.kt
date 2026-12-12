@@ -22,6 +22,8 @@ import com.example.model.CountDirection
 import com.example.model.DesignStyle
 import com.example.model.ElementTransform
 import com.example.model.EpochDayUtil
+import com.example.model.PlacementScreen
+import com.example.model.ScreenAppearanceSnapshot
 import com.example.model.TextAlignOption
 import com.example.model.ThemeMode
 import com.example.model.WallpaperConfig
@@ -76,6 +78,12 @@ class WallpaperRepository(private val appContext: Context) {
         val EVENT_ROT = floatPreferencesKey("event_rot")
 
         val SEPARATE_SCREEN_LAYOUTS = booleanPreferencesKey("separate_screen_layouts")
+        val LOCK_BACKDROP_PRESET = stringPreferencesKey("lock_backdrop_preset")
+        val LOCK_CUSTOM_PHOTO_PATH = stringPreferencesKey("lock_custom_photo_path")
+        val LOCK_BG_SCALE = floatPreferencesKey("lock_bg_scale")
+        val LOCK_BG_OFFSET_X = floatPreferencesKey("lock_bg_offset_x")
+        val LOCK_BG_OFFSET_Y = floatPreferencesKey("lock_bg_offset_y")
+        val LOCK_SCRIM_ALPHA = floatPreferencesKey("lock_scrim_alpha")
         val LOCK_COUNT_X = floatPreferencesKey("lock_count_x")
         val LOCK_COUNT_Y = floatPreferencesKey("lock_count_y")
         val LOCK_COUNT_SCALE = floatPreferencesKey("lock_count_scale")
@@ -84,6 +92,38 @@ class WallpaperRepository(private val appContext: Context) {
         val LOCK_EVENT_Y = floatPreferencesKey("lock_event_y")
         val LOCK_EVENT_SCALE = floatPreferencesKey("lock_event_scale")
         val LOCK_EVENT_ROT = floatPreferencesKey("lock_event_rot")
+
+        val APPLIED_HOME_SET = booleanPreferencesKey("applied_home_set")
+        val APPLIED_HOME_PRESET = stringPreferencesKey("applied_home_preset")
+        val APPLIED_HOME_PHOTO = stringPreferencesKey("applied_home_photo")
+        val APPLIED_HOME_BG_SCALE = floatPreferencesKey("applied_home_bg_scale")
+        val APPLIED_HOME_BG_X = floatPreferencesKey("applied_home_bg_x")
+        val APPLIED_HOME_BG_Y = floatPreferencesKey("applied_home_bg_y")
+        val APPLIED_HOME_SCRIM = floatPreferencesKey("applied_home_scrim")
+        val APPLIED_HOME_COUNT_X = floatPreferencesKey("applied_home_count_x")
+        val APPLIED_HOME_COUNT_Y = floatPreferencesKey("applied_home_count_y")
+        val APPLIED_HOME_COUNT_SCALE = floatPreferencesKey("applied_home_count_scale")
+        val APPLIED_HOME_COUNT_ROT = floatPreferencesKey("applied_home_count_rot")
+        val APPLIED_HOME_EVENT_X = floatPreferencesKey("applied_home_event_x")
+        val APPLIED_HOME_EVENT_Y = floatPreferencesKey("applied_home_event_y")
+        val APPLIED_HOME_EVENT_SCALE = floatPreferencesKey("applied_home_event_scale")
+        val APPLIED_HOME_EVENT_ROT = floatPreferencesKey("applied_home_event_rot")
+
+        val APPLIED_LOCK_SET = booleanPreferencesKey("applied_lock_set")
+        val APPLIED_LOCK_PRESET = stringPreferencesKey("applied_lock_preset")
+        val APPLIED_LOCK_PHOTO = stringPreferencesKey("applied_lock_photo")
+        val APPLIED_LOCK_BG_SCALE = floatPreferencesKey("applied_lock_bg_scale")
+        val APPLIED_LOCK_BG_X = floatPreferencesKey("applied_lock_bg_x")
+        val APPLIED_LOCK_BG_Y = floatPreferencesKey("applied_lock_bg_y")
+        val APPLIED_LOCK_SCRIM = floatPreferencesKey("applied_lock_scrim")
+        val APPLIED_LOCK_COUNT_X = floatPreferencesKey("applied_lock_count_x")
+        val APPLIED_LOCK_COUNT_Y = floatPreferencesKey("applied_lock_count_y")
+        val APPLIED_LOCK_COUNT_SCALE = floatPreferencesKey("applied_lock_count_scale")
+        val APPLIED_LOCK_COUNT_ROT = floatPreferencesKey("applied_lock_count_rot")
+        val APPLIED_LOCK_EVENT_X = floatPreferencesKey("applied_lock_event_x")
+        val APPLIED_LOCK_EVENT_Y = floatPreferencesKey("applied_lock_event_y")
+        val APPLIED_LOCK_EVENT_SCALE = floatPreferencesKey("applied_lock_event_scale")
+        val APPLIED_LOCK_EVENT_ROT = floatPreferencesKey("applied_lock_event_rot")
 
         val WALLPAPER_TARGET = stringPreferencesKey("wallpaper_target")
         val DAILY_AUTO_UPDATE = booleanPreferencesKey("daily_auto_update")
@@ -109,6 +149,16 @@ class WallpaperRepository(private val appContext: Context) {
             BackdropPreset.DAYMARK_HORIZON
         } else {
             savedPreset
+        }
+
+        val savedLockCustomPath = prefs[Keys.LOCK_CUSTOM_PHOTO_PATH]?.takeIf { File(it).exists() }
+        val savedLockPreset = prefs[Keys.LOCK_BACKDROP_PRESET]?.let { name ->
+            runCatching { BackdropPreset.valueOf(name) }.getOrNull()
+        } ?: resolvedPreset
+        val resolvedLockPreset = if (savedLockPreset == BackdropPreset.CUSTOM && savedLockCustomPath == null) {
+            BackdropPreset.DAYMARK_HORIZON
+        } else {
+            savedLockPreset
         }
 
         WallpaperConfig(
@@ -156,6 +206,14 @@ class WallpaperRepository(private val appContext: Context) {
                 rotationDeg = prefs[Keys.EVENT_ROT] ?: defaultConfig.eventTransform.rotationDeg
             ).clamped(),
             separateScreenLayouts = prefs[Keys.SEPARATE_SCREEN_LAYOUTS] ?: defaultConfig.separateScreenLayouts,
+            lockBackdropPreset = resolvedLockPreset,
+            lockCustomPhotoPath = savedLockCustomPath,
+            lockBackgroundTransform = BackgroundTransform(
+                scale = prefs[Keys.LOCK_BG_SCALE] ?: (prefs[Keys.BG_SCALE] ?: defaultConfig.lockBackgroundTransform.scale),
+                offsetXFraction = prefs[Keys.LOCK_BG_OFFSET_X] ?: (prefs[Keys.BG_OFFSET_X] ?: defaultConfig.lockBackgroundTransform.offsetXFraction),
+                offsetYFraction = prefs[Keys.LOCK_BG_OFFSET_Y] ?: (prefs[Keys.BG_OFFSET_Y] ?: defaultConfig.lockBackgroundTransform.offsetYFraction)
+            ).clamped(),
+            lockScrimAlpha = prefs[Keys.LOCK_SCRIM_ALPHA] ?: (prefs[Keys.SCRIM_ALPHA] ?: defaultConfig.lockScrimAlpha),
             lockCountTransform = ElementTransform(
                 xFraction = prefs[Keys.LOCK_COUNT_X] ?: defaultConfig.lockCountTransform.xFraction,
                 yFraction = prefs[Keys.LOCK_COUNT_Y] ?: defaultConfig.lockCountTransform.yFraction,
@@ -198,6 +256,8 @@ class WallpaperRepository(private val appContext: Context) {
             prefs[Keys.BACKDROP_PRESET] = config.backdropPreset.name
             if (config.customPhotoPath != null) {
                 prefs[Keys.CUSTOM_PHOTO_PATH] = config.customPhotoPath
+            } else {
+                prefs.remove(Keys.CUSTOM_PHOTO_PATH)
             }
             prefs[Keys.BG_SCALE] = config.backgroundTransform.scale
             prefs[Keys.BG_OFFSET_X] = config.backgroundTransform.offsetXFraction
@@ -223,6 +283,16 @@ class WallpaperRepository(private val appContext: Context) {
             prefs[Keys.EVENT_ROT] = config.eventTransform.rotationDeg
 
             prefs[Keys.SEPARATE_SCREEN_LAYOUTS] = config.separateScreenLayouts
+            prefs[Keys.LOCK_BACKDROP_PRESET] = config.lockBackdropPreset.name
+            if (config.lockCustomPhotoPath != null) {
+                prefs[Keys.LOCK_CUSTOM_PHOTO_PATH] = config.lockCustomPhotoPath
+            } else {
+                prefs.remove(Keys.LOCK_CUSTOM_PHOTO_PATH)
+            }
+            prefs[Keys.LOCK_BG_SCALE] = config.lockBackgroundTransform.scale
+            prefs[Keys.LOCK_BG_OFFSET_X] = config.lockBackgroundTransform.offsetXFraction
+            prefs[Keys.LOCK_BG_OFFSET_Y] = config.lockBackgroundTransform.offsetYFraction
+            prefs[Keys.LOCK_SCRIM_ALPHA] = config.lockScrimAlpha
             prefs[Keys.LOCK_COUNT_X] = config.lockCountTransform.xFraction
             prefs[Keys.LOCK_COUNT_Y] = config.lockCountTransform.yFraction
             prefs[Keys.LOCK_COUNT_SCALE] = config.lockCountTransform.scale
@@ -260,12 +330,81 @@ class WallpaperRepository(private val appContext: Context) {
         }
     }
 
+    suspend fun getAppliedSnapshot(screen: PlacementScreen): ScreenAppearanceSnapshot? {
+        val prefs = appContext.daymarkDataStore.data.first()
+        val isHome = screen == PlacementScreen.HOME
+        val isSet = prefs[if (isHome) Keys.APPLIED_HOME_SET else Keys.APPLIED_LOCK_SET] ?: false
+        if (!isSet) return null
+        val photoPath = prefs[if (isHome) Keys.APPLIED_HOME_PHOTO else Keys.APPLIED_LOCK_PHOTO]
+            ?.takeIf { File(it).exists() }
+        val savedPreset = prefs[if (isHome) Keys.APPLIED_HOME_PRESET else Keys.APPLIED_LOCK_PRESET]?.let { name ->
+            runCatching { BackdropPreset.valueOf(name) }.getOrNull()
+        } ?: BackdropPreset.DAYMARK_HORIZON
+        val resolvedPreset = if (savedPreset == BackdropPreset.CUSTOM && photoPath == null) {
+            BackdropPreset.DAYMARK_HORIZON
+        } else {
+            savedPreset
+        }
+        return ScreenAppearanceSnapshot(
+            backdropPreset = resolvedPreset,
+            customPhotoPath = photoPath,
+            backgroundTransform = BackgroundTransform(
+                scale = prefs[if (isHome) Keys.APPLIED_HOME_BG_SCALE else Keys.APPLIED_LOCK_BG_SCALE] ?: 1.0f,
+                offsetXFraction = prefs[if (isHome) Keys.APPLIED_HOME_BG_X else Keys.APPLIED_LOCK_BG_X] ?: 0f,
+                offsetYFraction = prefs[if (isHome) Keys.APPLIED_HOME_BG_Y else Keys.APPLIED_LOCK_BG_Y] ?: 0f
+            ).clamped(),
+            scrimAlpha = prefs[if (isHome) Keys.APPLIED_HOME_SCRIM else Keys.APPLIED_LOCK_SCRIM] ?: 0.10f,
+            countTransform = ElementTransform(
+                xFraction = prefs[if (isHome) Keys.APPLIED_HOME_COUNT_X else Keys.APPLIED_LOCK_COUNT_X] ?: 0.5f,
+                yFraction = prefs[if (isHome) Keys.APPLIED_HOME_COUNT_Y else Keys.APPLIED_LOCK_COUNT_Y] ?: (if (isHome) 0.38f else 0.54f),
+                scale = prefs[if (isHome) Keys.APPLIED_HOME_COUNT_SCALE else Keys.APPLIED_LOCK_COUNT_SCALE] ?: 1.0f,
+                rotationDeg = prefs[if (isHome) Keys.APPLIED_HOME_COUNT_ROT else Keys.APPLIED_LOCK_COUNT_ROT] ?: 0f
+            ).clamped(),
+            eventTransform = ElementTransform(
+                xFraction = prefs[if (isHome) Keys.APPLIED_HOME_EVENT_X else Keys.APPLIED_LOCK_EVENT_X] ?: 0.5f,
+                yFraction = prefs[if (isHome) Keys.APPLIED_HOME_EVENT_Y else Keys.APPLIED_LOCK_EVENT_Y] ?: (if (isHome) 0.49f else 0.65f),
+                scale = prefs[if (isHome) Keys.APPLIED_HOME_EVENT_SCALE else Keys.APPLIED_LOCK_EVENT_SCALE] ?: 1.0f,
+                rotationDeg = prefs[if (isHome) Keys.APPLIED_HOME_EVENT_ROT else Keys.APPLIED_LOCK_EVENT_ROT] ?: 0f
+            ).clamped()
+        )
+    }
+
+    suspend fun saveAppliedSnapshot(screen: PlacementScreen, snapshot: ScreenAppearanceSnapshot) {
+        val isHome = screen == PlacementScreen.HOME
+        appContext.daymarkDataStore.edit { prefs ->
+            prefs[if (isHome) Keys.APPLIED_HOME_SET else Keys.APPLIED_LOCK_SET] = true
+            prefs[if (isHome) Keys.APPLIED_HOME_PRESET else Keys.APPLIED_LOCK_PRESET] = snapshot.backdropPreset.name
+            val photoKey = if (isHome) Keys.APPLIED_HOME_PHOTO else Keys.APPLIED_LOCK_PHOTO
+            if (snapshot.customPhotoPath != null) {
+                prefs[photoKey] = snapshot.customPhotoPath
+            } else {
+                prefs.remove(photoKey)
+            }
+            prefs[if (isHome) Keys.APPLIED_HOME_BG_SCALE else Keys.APPLIED_LOCK_BG_SCALE] = snapshot.backgroundTransform.scale
+            prefs[if (isHome) Keys.APPLIED_HOME_BG_X else Keys.APPLIED_LOCK_BG_X] = snapshot.backgroundTransform.offsetXFraction
+            prefs[if (isHome) Keys.APPLIED_HOME_BG_Y else Keys.APPLIED_LOCK_BG_Y] = snapshot.backgroundTransform.offsetYFraction
+            prefs[if (isHome) Keys.APPLIED_HOME_SCRIM else Keys.APPLIED_LOCK_SCRIM] = snapshot.scrimAlpha
+            prefs[if (isHome) Keys.APPLIED_HOME_COUNT_X else Keys.APPLIED_LOCK_COUNT_X] = snapshot.countTransform.xFraction
+            prefs[if (isHome) Keys.APPLIED_HOME_COUNT_Y else Keys.APPLIED_LOCK_COUNT_Y] = snapshot.countTransform.yFraction
+            prefs[if (isHome) Keys.APPLIED_HOME_COUNT_SCALE else Keys.APPLIED_LOCK_COUNT_SCALE] = snapshot.countTransform.scale
+            prefs[if (isHome) Keys.APPLIED_HOME_COUNT_ROT else Keys.APPLIED_LOCK_COUNT_ROT] = snapshot.countTransform.rotationDeg
+            prefs[if (isHome) Keys.APPLIED_HOME_EVENT_X else Keys.APPLIED_LOCK_EVENT_X] = snapshot.eventTransform.xFraction
+            prefs[if (isHome) Keys.APPLIED_HOME_EVENT_Y else Keys.APPLIED_LOCK_EVENT_Y] = snapshot.eventTransform.yFraction
+            prefs[if (isHome) Keys.APPLIED_HOME_EVENT_SCALE else Keys.APPLIED_LOCK_EVENT_SCALE] = snapshot.eventTransform.scale
+            prefs[if (isHome) Keys.APPLIED_HOME_EVENT_ROT else Keys.APPLIED_LOCK_EVENT_ROT] = snapshot.eventTransform.rotationDeg
+        }
+    }
+
     /**
      * Copies a user-selected image URI from the Android Photo Picker or file picker into internal
      * storage, handling modern formats (HEIC/HEIF/AVIF/WebP/HDR), EXIF rotation, and one-shot
      * content provider streams reliably across Android devices.
+     * Any files in [protectedPaths] (e.g. an independently configured Home or Lock photo) are preserved.
      */
-    suspend fun persistPickedPhoto(uri: Uri): Result<String> = withContext(Dispatchers.IO) {
+    suspend fun persistPickedPhoto(
+        uri: Uri,
+        protectedPaths: Set<String> = emptySet()
+    ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val maxDimension = 2400
             val decoded = decodePickedUri(uri, maxDimension)
@@ -291,9 +430,10 @@ class WallpaperRepository(private val appContext: Context) {
                 if (!outFile.exists() || outFile.length() <= 0L) {
                     error("Saved wallpaper file is empty")
                 }
-                // Clean up older custom wallpaper files only after the new file is safely written
+                // Clean up unused older custom wallpaper files while keeping Home & Lock active photos intact
+                val keepSet = protectedPaths + outFile.absolutePath
                 appContext.filesDir.listFiles()?.forEach { file ->
-                    if (file.name.startsWith("custom_wallpaper_") && file.name != outFile.name) {
+                    if (file.name.startsWith("custom_wallpaper_") && file.absolutePath !in keepSet) {
                         file.delete()
                     }
                 }

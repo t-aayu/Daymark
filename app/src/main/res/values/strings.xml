@@ -32,8 +32,10 @@
     <string name="placement_same">Same</string>
     <string name="placement_home">Home</string>
     <string name="placement_lock">Lock</string>
-    <string name="label_separate_screen_layouts">Separate Home &amp; Lock placement</string>
-    <string name="subtitle_separate_screen_layouts">Position and resize text independently on each screen</string>
+    <string name="label_separate_screen_layouts">Separate Home &amp; Lock wallpapers</string>
+    <string name="subtitle_separate_screen_layouts">Use independent photos, framing, and text placement for each screen</string>
+    <string name="editing_home_photo">Home Screen Photo</string>
+    <string name="editing_lock_photo">Lock Screen Photo</string>
     <string name="action_browse_files">Browse Storage Files</string>
 
     <!-- Event tab -->

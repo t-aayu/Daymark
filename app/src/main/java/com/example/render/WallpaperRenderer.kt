@@ -124,11 +124,13 @@ object WallpaperRenderer {
 
         // 1. Background image (center-crop with zoom/pan) or procedural Daymark gradient/abstract backdrop
         canvas.drawColor(Color.rgb(10, 11, 15))
-        val bgTransform = config.backgroundTransform.clamped()
+        val screenPreset = config.backdropPresetFor(screen)
+        val bgTransform = config.backgroundTransformFor(screen).clamped()
         val decodeZoomBoost = bgTransform.scale.coerceIn(1f, 2f)
         val bgBitmap = decodeBackgroundBitmap(
             context = context,
             config = config,
+            screen = screen,
             reqW = (width * decodeZoomBoost).roundToInt(),
             reqH = (height * decodeZoomBoost).roundToInt()
         )
@@ -136,13 +138,14 @@ object WallpaperRenderer {
             drawCenterCropped(canvas, bgBitmap, width.toFloat(), height.toFloat(), bgTransform)
             bgBitmap.recycle()
         } else {
-            drawProceduralBackdrop(canvas, config.backdropPreset, width.toFloat(), height.toFloat(), bgTransform)
+            drawProceduralBackdrop(canvas, screenPreset, width.toFloat(), height.toFloat(), bgTransform)
         }
 
         // 2. Scrim dimming + subtle atmospheric vignette
-        if (config.scrimAlpha > 0.005f) {
+        val scrimAlpha = config.scrimAlphaFor(screen)
+        if (scrimAlpha > 0.005f) {
             val scrimPaint = Paint().apply {
-                color = Color.argb((config.scrimAlpha.coerceIn(0f, 0.85f) * 255).roundToInt(), 8, 10, 16)
+                color = Color.argb((scrimAlpha.coerceIn(0f, 0.85f) * 255).roundToInt(), 8, 10, 16)
             }
             canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), scrimPaint)
         }
@@ -557,11 +560,14 @@ object WallpaperRenderer {
     private fun decodeBackgroundBitmap(
         context: Context,
         config: WallpaperConfig,
+        screen: PlacementScreen,
         reqW: Int,
         reqH: Int
     ): Bitmap? {
-        if (config.backdropPreset == BackdropPreset.CUSTOM && !config.customPhotoPath.isNullOrBlank()) {
-            val file = File(config.customPhotoPath)
+        val preset = config.backdropPresetFor(screen)
+        val customPath = config.customPhotoPathFor(screen)
+        if (preset == BackdropPreset.CUSTOM && !customPath.isNullOrBlank()) {
+            val file = File(customPath)
             if (file.exists()) {
                 val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                 BitmapFactory.decodeFile(file.absolutePath, opts)
@@ -571,7 +577,7 @@ object WallpaperRenderer {
                 return BitmapFactory.decodeFile(file.absolutePath, decodeOpts)
             }
         }
-        val resId = config.backdropPreset.drawableResId ?: return null
+        val resId = preset.drawableResId ?: return null
         val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeResource(context.resources, resId, opts)
         val decodeOpts = BitmapFactory.Options().apply {

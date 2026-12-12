@@ -41,6 +41,8 @@ import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -77,6 +79,7 @@ import com.example.model.CountDirection
 import com.example.model.CuratedWallpaperTemplates
 import com.example.model.EpochDayUtil
 import com.example.model.MidnightClockSnapshot
+import com.example.model.PlacementScreen
 import com.example.model.WallpaperConfig
 import com.example.model.WallpaperTemplate
 import com.example.ui.components.DaymarkGlassCard
@@ -93,6 +96,7 @@ fun DashboardScreen(
     onTogglePauseUpdates: () -> Unit,
     onOpenStudio: () -> Unit,
     onOpenFullScreenPreview: () -> Unit,
+    onSelectPreviewScreen: (PlacementScreen) -> Unit,
     onOpenTemplates: () -> Unit,
     onApplyWallpaperClick: () -> Unit,
     onSelectSavedEvent: (CountdownEventEntity) -> Unit,
@@ -135,8 +139,10 @@ fun DashboardScreen(
             // 2. Active Event Wallpaper Preview & Quick Actions
             ActiveWallpaperShowcaseCard(
                 config = uiState.config,
+                editingScreen = uiState.editingScreen,
                 computed = computed,
                 isApplying = uiState.isApplyingWallpaper,
+                onSelectPreviewScreen = onSelectPreviewScreen,
                 onPreviewClick = onOpenFullScreenPreview,
                 onCustomizeClick = onOpenStudio,
                 onApplyClick = onApplyWallpaperClick
@@ -456,8 +462,10 @@ private fun TimeColonSeparator() {
 @Composable
 private fun ActiveWallpaperShowcaseCard(
     config: WallpaperConfig,
+    editingScreen: PlacementScreen,
     computed: com.example.model.ComputedCountdown,
     isApplying: Boolean,
+    onSelectPreviewScreen: (PlacementScreen) -> Unit,
     onPreviewClick: () -> Unit,
     onCustomizeClick: () -> Unit,
     onApplyClick: () -> Unit
@@ -491,13 +499,13 @@ private fun ActiveWallpaperShowcaseCard(
                         .testTag("dashboard_wallpaper_fullscreen_preview")
                 ) {
                     WallpaperMiniPreview(
-                        preset = config.backdropPreset,
-                        customPhotoPath = config.customPhotoPath,
-                        backgroundTransform = config.backgroundTransform,
+                        preset = config.backdropPresetFor(editingScreen),
+                        customPhotoPath = config.customPhotoPathFor(editingScreen),
+                        backgroundTransform = config.backgroundTransformFor(editingScreen),
                         designStyle = config.designStyle,
                         font = config.font,
                         textColorArgb = config.textColorArgb,
-                        scrimAlpha = config.scrimAlpha,
+                        scrimAlpha = config.scrimAlphaFor(editingScreen),
                         computed = computed,
                         showDateSubtitle = config.showDateSubtitle,
                         showProgressBar = config.showProgressBar,
@@ -530,11 +538,60 @@ private fun ActiveWallpaperShowcaseCard(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Text(
-                        text = stringResource(R.string.dashboard_active_wallpaper),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.dashboard_active_wallpaper),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (config.separateScreenLayouts) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                listOf(
+                                    PlacementScreen.HOME to Pair(Icons.Rounded.Home, stringResource(R.string.placement_home)),
+                                    PlacementScreen.LOCK to Pair(Icons.Rounded.Lock, stringResource(R.string.placement_lock))
+                                ).forEach { (screen, iconAndLabel) ->
+                                    val selected = editingScreen == screen
+                                    Surface(
+                                        onClick = { onSelectPreviewScreen(screen) },
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+                                        ),
+                                        modifier = Modifier.testTag("dashboard_preview_screen_${screen.name.lowercase()}")
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = iconAndLabel.first,
+                                                contentDescription = iconAndLabel.second,
+                                                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(11.dp)
+                                            )
+                                            Text(
+                                                text = iconAndLabel.second,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     Text(
                         text = computed.primaryCountText,
                         style = MaterialTheme.typography.headlineMedium,

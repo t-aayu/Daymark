@@ -1,12 +1,14 @@
 package com.example
 
 import com.example.model.AppAccent
+import com.example.model.BackdropPreset
 import com.example.model.BackgroundTransform
 import com.example.model.CuratedWallpaperTemplates
 import com.example.model.CountDirection
 import com.example.model.ElementTransform
 import com.example.model.EpochDayUtil
 import com.example.model.PlacementScreen
+import com.example.model.ScreenAppearanceSnapshot
 import com.example.model.ThemeMode
 import com.example.model.WallpaperConfig
 import org.junit.Assert.assertEquals
@@ -115,5 +117,50 @@ class ExampleUnitTest {
         val zoomedOut = BackgroundTransform(scale = 0.1f, offsetXFraction = 0.2f, offsetYFraction = -0.2f).clamped()
         assertEquals(BackgroundTransform.MIN_SCALE, zoomedOut.scale, 0.001f)
         assertEquals(0.2f, zoomedOut.offsetXFraction, 0.001f)
+    }
+
+    @Test
+    fun separateScreenLayoutsResolvesIndependentHomeAndLockBackdropsAndPhotos() {
+        val homeBg = BackgroundTransform(scale = 1.4f, offsetXFraction = 0.15f, offsetYFraction = -0.1f)
+        val lockBg = BackgroundTransform(scale = 0.85f, offsetXFraction = -0.2f, offsetYFraction = 0.25f)
+
+        val shared = WallpaperConfig(
+            separateScreenLayouts = false,
+            backdropPreset = BackdropPreset.CUSTOM,
+            customPhotoPath = "/data/home_photo.jpg",
+            backgroundTransform = homeBg,
+            scrimAlpha = 0.22f,
+            lockBackdropPreset = BackdropPreset.CUSTOM,
+            lockCustomPhotoPath = "/data/lock_photo.jpg",
+            lockBackgroundTransform = lockBg,
+            lockScrimAlpha = 0.45f
+        )
+
+        // When unified, both screens resolve to the shared Home configuration
+        assertEquals("/data/home_photo.jpg", shared.customPhotoPathFor(PlacementScreen.HOME))
+        assertEquals("/data/home_photo.jpg", shared.customPhotoPathFor(PlacementScreen.LOCK))
+        assertEquals(homeBg, shared.backgroundTransformFor(PlacementScreen.LOCK))
+        assertEquals(0.22f, shared.scrimAlphaFor(PlacementScreen.LOCK), 0.001f)
+
+        // When separated, Home and Lock retain completely independent photos, presets, framing, and scrims
+        val split = shared.copy(separateScreenLayouts = true)
+        assertEquals("/data/home_photo.jpg", split.customPhotoPathFor(PlacementScreen.HOME))
+        assertEquals("/data/lock_photo.jpg", split.customPhotoPathFor(PlacementScreen.LOCK))
+        assertEquals(homeBg, split.backgroundTransformFor(PlacementScreen.HOME))
+        assertEquals(lockBg, split.backgroundTransformFor(PlacementScreen.LOCK))
+        assertEquals(0.22f, split.scrimAlphaFor(PlacementScreen.HOME), 0.001f)
+        assertEquals(0.45f, split.scrimAlphaFor(PlacementScreen.LOCK), 0.001f)
+
+        val homeSnap = split.snapshotFor(PlacementScreen.HOME)
+        val lockSnap = split.snapshotFor(PlacementScreen.LOCK)
+        assertTrue(homeSnap.hasDifferentBackdropFrom(lockSnap))
+        assertFalse(homeSnap.hasDifferentBackdropFrom(ScreenAppearanceSnapshot(
+            backdropPreset = BackdropPreset.CUSTOM,
+            customPhotoPath = "/data/home_photo.jpg",
+            backgroundTransform = homeBg,
+            scrimAlpha = 0.22f,
+            countTransform = split.countTransform,
+            eventTransform = split.eventTransform
+        )))
     }
 }

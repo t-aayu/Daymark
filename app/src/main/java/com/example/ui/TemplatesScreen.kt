@@ -153,7 +153,7 @@ fun TemplatesScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             rowTemplates.forEach { template ->
-                                val isCurrentMatch = uiState.config.backdropPreset == template.backdropPreset &&
+                                val isCurrentMatch = uiState.config.backdropPresetFor(uiState.editingScreen) == template.backdropPreset &&
                                     uiState.config.designStyle == template.designStyle &&
                                     uiState.config.font == template.font
 

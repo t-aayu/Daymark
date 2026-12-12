@@ -687,15 +687,16 @@ fun WallpaperInteractiveSurface(
         val canvasHeightPx = constraints.maxHeight.toFloat().coerceAtLeast(1f)
         val density = LocalDensity.current
 
-        // 1. Background Wallpaper Image / Procedural Backdrop with 1:1 Zoom & Pan
-        WallpaperBackgroundLayer(config = config)
+        // 1. Background Wallpaper Image / Procedural Backdrop with 1:1 Zoom & Pan (per active screen)
+        WallpaperBackgroundLayer(config = config, screen = editingScreen)
 
         // 2. Scrim Dimming + Atmospheric Vignette (matches WallpaperRenderer 1:1)
-        if (config.scrimAlpha > 0.005f) {
+        val activeScrimAlpha = config.scrimAlphaFor(editingScreen)
+        if (activeScrimAlpha > 0.005f) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0xFF080A10).copy(alpha = config.scrimAlpha))
+                    .background(Color(0xFF080A10).copy(alpha = activeScrimAlpha))
             )
         }
         Box(
@@ -798,6 +799,7 @@ fun WallpaperInteractiveSurface(
         }
 
         // Subtle live zoom badge when adjusting Photo / Wallpaper zoom
+        val activeBgTransform = config.backgroundTransformFor(editingScreen)
         if (!isCleanPreview && isBackdropEditing && showZoomBadge) {
             Surface(
                 shape = RoundedCornerShape(999.dp),
@@ -808,7 +810,7 @@ fun WallpaperInteractiveSurface(
                     .padding(10.dp)
             ) {
                 Text(
-                    text = "${stringResource(R.string.label_zoom_level)} ${(config.backgroundTransform.scale * 100).roundToInt()}%",
+                    text = "${stringResource(R.string.label_zoom_level)} ${(activeBgTransform.scale * 100).roundToInt()}%",
                     style = MaterialTheme.typography.labelSmall,
                     color = Color.White,
                     modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
@@ -834,12 +836,13 @@ fun WallpaperInteractiveSurface(
 @Composable
 fun WallpaperBackgroundLayer(
     config: WallpaperConfig,
+    screen: PlacementScreen = PlacementScreen.HOME,
     modifier: Modifier = Modifier
 ) {
     WallpaperPresetBackground(
-        preset = config.backdropPreset,
-        customPhotoPath = config.customPhotoPath,
-        backgroundTransform = config.backgroundTransform,
+        preset = config.backdropPresetFor(screen),
+        customPhotoPath = config.customPhotoPathFor(screen),
+        backgroundTransform = config.backgroundTransformFor(screen),
         modifier = modifier
     )
 }

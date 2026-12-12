@@ -19,6 +19,7 @@ import com.example.model.ElementTransform
 import com.example.model.EpochDayUtil
 import com.example.model.MidnightClockSnapshot
 import com.example.model.PlacementScreen
+import com.example.model.ScreenAppearanceSnapshot
 import com.example.model.TextAlignOption
 import com.example.model.ThemeMode
 import com.example.model.WallpaperConfig
@@ -105,6 +106,11 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
 
     private var persistJob: Job? = null
     private var roomSyncJob: Job? = null
+    private var appliedHomeSnapshot: ScreenAppearanceSnapshot? = null
+    private var appliedLockSnapshot: ScreenAppearanceSnapshot? = null
+
+    private fun isEditingLock(state: DaymarkUiState = _uiState.value): Boolean =
+        state.config.separateScreenLayouts && state.editingScreen == PlacementScreen.LOCK
 
     init {
         // Observe saved countdown events reactively from Room
@@ -124,6 +130,8 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
         // Never auto-create a default Room event if the user deleted all saved events.
         viewModelScope.launch {
             val initialConfig = repository.configFlow.first()
+            appliedHomeSnapshot = repository.getAppliedSnapshot(PlacementScreen.HOME)
+            appliedLockSnapshot = repository.getAppliedSnapshot(PlacementScreen.LOCK)
             val storedEventId = repository.getActiveEventId()
             val existingEvents = eventRepository.allEvents.first()
 
@@ -151,6 +159,15 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
                 initialConfig
             }
 
+            val initialEditingScreen = if (
+                syncedConfig.separateScreenLayouts &&
+                syncedConfig.wallpaperTarget == WallpaperTarget.LOCK
+            ) {
+                PlacementScreen.LOCK
+            } else {
+                PlacementScreen.HOME
+            }
+
             val today = EpochDayUtil.todayEpochDay()
             _uiState.update {
                 it.copy(
@@ -158,6 +175,7 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
                     activeEventId = resolvedEventId,
                     todayEpochDay = today,
                     isLoaded = true,
+                    editingScreen = initialEditingScreen,
                     selectedLayer = if (syncedConfig.linkElements) EditableLayer.LINKED else EditableLayer.COUNT
                 )
             }
@@ -261,18 +279,33 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun applyTemplate(template: WallpaperTemplate, openStudioAfter: Boolean = true) {
+        val editingLock = isEditingLock()
         updateConfig { current ->
-            current.copy(
-                backdropPreset = template.backdropPreset,
-                backgroundTransform = BackgroundTransform(),
-                designStyle = template.designStyle,
-                font = template.font,
-                textColorArgb = template.textColorArgb,
-                scrimAlpha = template.scrimAlpha,
-                isUppercase = template.isUppercase,
-                showProgressBar = template.showProgressBar,
-                showDateSubtitle = template.showDateSubtitle
-            )
+            if (editingLock) {
+                current.copy(
+                    lockBackdropPreset = template.backdropPreset,
+                    lockBackgroundTransform = BackgroundTransform(),
+                    lockScrimAlpha = template.scrimAlpha,
+                    designStyle = template.designStyle,
+                    font = template.font,
+                    textColorArgb = template.textColorArgb,
+                    isUppercase = template.isUppercase,
+                    showProgressBar = template.showProgressBar,
+                    showDateSubtitle = template.showDateSubtitle
+                )
+            } else {
+                current.copy(
+                    backdropPreset = template.backdropPreset,
+                    backgroundTransform = BackgroundTransform(),
+                    scrimAlpha = template.scrimAlpha,
+                    designStyle = template.designStyle,
+                    font = template.font,
+                    textColorArgb = template.textColorArgb,
+                    isUppercase = template.isUppercase,
+                    showProgressBar = template.showProgressBar,
+                    showDateSubtitle = template.showDateSubtitle
+                )
+            }
         }
         if (openStudioAfter) {
             _uiState.update {
@@ -364,7 +397,85 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
     fun selectPlacementMode(separate: Boolean, screen: PlacementScreen = _uiState.value.editingScreen) {
         _uiState.update { state ->
             val targetScreen = if (separate) screen else PlacementScreen.HOME
-            val updated = state.config.copy(separateScreenLayouts = separate)
+            val current = state.config
+            val updated = when {
+                separate && !current.separateScreenLayouts -> {
+                    val savedHome = appliedHomeSnapshot
+                    val savedLock = appliedLockSnapshot
+                    val homeDraft = current.snapshotFor(PlacementScreen.HOME)
+                    when {
+                        savedHome != null && savedLock != null && savedHome.hasDifferentBackdropFrom(savedLock) -> {
+                            current.copy(
+                                separateScreenLayouts = true,
+                                backdropPreset = savedHome.backdropPreset,
+                                customPhotoPath = savedHome.customPhotoPath,
+                                backgroundTransform = savedHome.backgroundTransform,
+                                scrimAlpha = savedHome.scrimAlpha,
+                                countTransform = savedHome.countTransform,
+                                eventTransform = savedHome.eventTransform,
+                                lockBackdropPreset = savedLock.backdropPreset,
+                                lockCustomPhotoPath = savedLock.customPhotoPath,
+                                lockBackgroundTransform = savedLock.backgroundTransform,
+                                lockScrimAlpha = savedLock.scrimAlpha,
+                                lockCountTransform = savedLock.countTransform,
+                                lockEventTransform = savedLock.eventTransform
+                            )
+                        }
+                        savedLock != null && homeDraft.hasDifferentBackdropFrom(savedLock) -> {
+                            current.copy(
+                                separateScreenLayouts = true,
+                                lockBackdropPreset = savedLock.backdropPreset,
+                                lockCustomPhotoPath = savedLock.customPhotoPath,
+                                lockBackgroundTransform = savedLock.backgroundTransform,
+                                lockScrimAlpha = savedLock.scrimAlpha,
+                                lockCountTransform = savedLock.countTransform,
+                                lockEventTransform = savedLock.eventTransform
+                            )
+                        }
+                        savedHome != null && homeDraft.hasDifferentBackdropFrom(savedHome) -> {
+                            current.copy(
+                                separateScreenLayouts = true,
+                                backdropPreset = savedHome.backdropPreset,
+                                customPhotoPath = savedHome.customPhotoPath,
+                                backgroundTransform = savedHome.backgroundTransform,
+                                scrimAlpha = savedHome.scrimAlpha,
+                                countTransform = savedHome.countTransform,
+                                eventTransform = savedHome.eventTransform,
+                                lockBackdropPreset = homeDraft.backdropPreset,
+                                lockCustomPhotoPath = homeDraft.customPhotoPath,
+                                lockBackgroundTransform = homeDraft.backgroundTransform,
+                                lockScrimAlpha = homeDraft.scrimAlpha,
+                                lockCountTransform = homeDraft.countTransform,
+                                lockEventTransform = homeDraft.eventTransform
+                            )
+                        }
+                        else -> {
+                            // Seed Lock backdrop from current Home backdrop when splitting for the first time
+                            current.copy(
+                                separateScreenLayouts = true,
+                                lockBackdropPreset = current.backdropPreset,
+                                lockCustomPhotoPath = current.customPhotoPath,
+                                lockBackgroundTransform = current.backgroundTransform,
+                                lockScrimAlpha = current.scrimAlpha
+                            )
+                        }
+                    }
+                }
+                !separate && current.separateScreenLayouts -> {
+                    // Preserve whichever screen the user is currently viewing when returning to Same mode
+                    val activeSnapshot = current.snapshotFor(state.editingScreen)
+                    current.copy(
+                        separateScreenLayouts = false,
+                        backdropPreset = activeSnapshot.backdropPreset,
+                        customPhotoPath = activeSnapshot.customPhotoPath,
+                        backgroundTransform = activeSnapshot.backgroundTransform,
+                        scrimAlpha = activeSnapshot.scrimAlpha,
+                        countTransform = activeSnapshot.countTransform,
+                        eventTransform = activeSnapshot.eventTransform
+                    )
+                }
+                else -> current.copy(separateScreenLayouts = separate)
+            }
             schedulePersist(updated)
             state.copy(
                 config = updated,
@@ -437,7 +548,7 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
 
             val updatedConfig = when (effectiveLayer) {
                 EditableLayer.BACKGROUND -> {
-                    val bg = state.config.backgroundTransform.clamped()
+                    val bg = state.config.backgroundTransformFor(state.editingScreen).clamped()
                     val newScale = (bg.scale * zoomFactor).coerceIn(
                         BackgroundTransform.MIN_SCALE,
                         BackgroundTransform.MAX_SCALE
@@ -452,13 +563,16 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
                         newOffY = 0f
                         snapY = true
                     }
-                    state.config.copy(
-                        backgroundTransform = BackgroundTransform(
-                            scale = newScale,
-                            offsetXFraction = newOffX,
-                            offsetYFraction = newOffY
-                        ).clamped()
-                    )
+                    val nextBg = BackgroundTransform(
+                        scale = newScale,
+                        offsetXFraction = newOffX,
+                        offsetYFraction = newOffY
+                    ).clamped()
+                    if (isEditingLock) {
+                        state.config.copy(lockBackgroundTransform = nextBg)
+                    } else {
+                        state.config.copy(backgroundTransform = nextBg)
+                    }
                 }
 
                 EditableLayer.COUNT -> withTransforms(applyDelta(currentCount), currentEvent)
@@ -519,25 +633,48 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun setBackgroundScale(scale: Float) {
+        val editingLock = isEditingLock()
         updateConfig { current ->
-            current.copy(
-                backgroundTransform = current.backgroundTransform.copy(scale = scale).clamped()
-            )
+            if (editingLock) {
+                current.copy(
+                    lockBackgroundTransform = current.lockBackgroundTransform.copy(scale = scale).clamped()
+                )
+            } else {
+                current.copy(
+                    backgroundTransform = current.backgroundTransform.copy(scale = scale).clamped()
+                )
+            }
         }
     }
 
     fun adjustBackgroundZoomBy(delta: Float) {
+        val editingLock = isEditingLock()
         updateConfig { current ->
-            val next = (current.backgroundTransform.scale + delta)
-                .coerceIn(BackgroundTransform.MIN_SCALE, BackgroundTransform.MAX_SCALE)
-            current.copy(
-                backgroundTransform = current.backgroundTransform.copy(scale = next).clamped()
-            )
+            if (editingLock) {
+                val next = (current.lockBackgroundTransform.scale + delta)
+                    .coerceIn(BackgroundTransform.MIN_SCALE, BackgroundTransform.MAX_SCALE)
+                current.copy(
+                    lockBackgroundTransform = current.lockBackgroundTransform.copy(scale = next).clamped()
+                )
+            } else {
+                val next = (current.backgroundTransform.scale + delta)
+                    .coerceIn(BackgroundTransform.MIN_SCALE, BackgroundTransform.MAX_SCALE)
+                current.copy(
+                    backgroundTransform = current.backgroundTransform.copy(scale = next).clamped()
+                )
+            }
         }
     }
 
     fun resetBackgroundTransform() {
-        updateConfig { it.copy(backgroundTransform = BackgroundTransform()) }
+        val editingLock = isEditingLock()
+        updateConfig { current ->
+            if (editingLock) {
+                current.copy(lockBackgroundTransform = BackgroundTransform())
+            } else {
+                current.copy(backgroundTransform = BackgroundTransform())
+            }
+        }
         showMessage(appContext.getString(R.string.msg_backdrop_reset))
     }
 
@@ -731,31 +868,67 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
     // --- Photo & Style ---
 
     fun selectBackdropPreset(preset: BackdropPreset) {
+        val editingLock = isEditingLock()
         updateConfig { current ->
-            val nextTransform = if (current.backdropPreset != preset) {
-                BackgroundTransform()
+            if (editingLock) {
+                val nextTransform = if (current.lockBackdropPreset != preset) {
+                    BackgroundTransform()
+                } else {
+                    current.lockBackgroundTransform
+                }
+                current.copy(lockBackdropPreset = preset, lockBackgroundTransform = nextTransform)
             } else {
-                current.backgroundTransform
+                val nextTransform = if (current.backdropPreset != preset) {
+                    BackgroundTransform()
+                } else {
+                    current.backgroundTransform
+                }
+                current.copy(backdropPreset = preset, backgroundTransform = nextTransform)
             }
-            current.copy(backdropPreset = preset, backgroundTransform = nextTransform)
         }
     }
 
     fun updateScrimAlpha(alpha: Float) {
-        updateConfig { it.copy(scrimAlpha = alpha.coerceIn(0f, 0.75f)) }
+        val clamped = alpha.coerceIn(0f, 0.75f)
+        val editingLock = isEditingLock()
+        updateConfig { current ->
+            if (editingLock) {
+                current.copy(lockScrimAlpha = clamped)
+            } else {
+                current.copy(scrimAlpha = clamped)
+            }
+        }
     }
 
     fun onCustomPhotoSelected(uri: Uri) {
         viewModelScope.launch {
+            val startState = _uiState.value
+            val editingLock = isEditingLock(startState)
+            val cfg = startState.config
+            val protectedPaths = setOfNotNull(
+                cfg.customPhotoPath,
+                cfg.lockCustomPhotoPath,
+                appliedHomeSnapshot?.customPhotoPath,
+                appliedLockSnapshot?.customPhotoPath
+            )
+
             _uiState.update { it.copy(isImportingPhoto = true) }
-            val result = repository.persistPickedPhoto(uri)
+            val result = repository.persistPickedPhoto(uri, protectedPaths = protectedPaths)
             result.onSuccess { path ->
-                updateConfig {
-                    it.copy(
-                        backdropPreset = BackdropPreset.CUSTOM,
-                        customPhotoPath = path,
-                        backgroundTransform = BackgroundTransform()
-                    )
+                updateConfig { current ->
+                    if (editingLock) {
+                        current.copy(
+                            lockBackdropPreset = BackdropPreset.CUSTOM,
+                            lockCustomPhotoPath = path,
+                            lockBackgroundTransform = BackgroundTransform()
+                        )
+                    } else {
+                        current.copy(
+                            backdropPreset = BackdropPreset.CUSTOM,
+                            customPhotoPath = path,
+                            backgroundTransform = BackgroundTransform()
+                        )
+                    }
                 }
                 showMessage(appContext.getString(R.string.msg_photo_loaded))
             }.onFailure {
@@ -886,7 +1059,7 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
                 config = state.config.copy(wallpaperTarget = target)
             )
         }
-        applyWallpaperNow()
+        applyWallpaperNow(promoteMidnightToBothIfSeparated = true)
     }
 
     fun requestApplyWallpaperNow() {
@@ -894,39 +1067,93 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(pendingConfirmation = PendingConfirmation.ApplyWallpaperNow()) }
     }
 
-    fun applyWallpaperNow() {
+    fun applyWallpaperNow(promoteMidnightToBothIfSeparated: Boolean = false) {
         val currentState = _uiState.value
-        val currentConfig = currentState.config
+        val baseConfig = currentState.config
         if (currentState.isApplyingWallpaper) return
 
+        // If the user previously applied a different wallpaper independently to one screen
+        // and is now applying a new wallpaper to the opposite screen while still in "Same" mode,
+        // automatically preserve both screens independently instead of overwriting the other screen's photo.
+        val (resolvedConfig, resolvedEditingScreen) = resolveConfigForIndependentApply(
+            config = baseConfig,
+            currentEditingScreen = currentState.editingScreen
+        )
+        val appliedTarget = resolvedConfig.wallpaperTarget
+
         viewModelScope.launch {
-            _uiState.update { it.copy(isApplyingWallpaper = true, showApplyTargetSheet = false) }
+            _uiState.update {
+                it.copy(
+                    isApplyingWallpaper = true,
+                    showApplyTargetSheet = false,
+                    config = resolvedConfig,
+                    editingScreen = resolvedEditingScreen
+                )
+            }
             persistJob?.cancel()
-            repository.saveConfig(currentConfig)
+            repository.saveConfig(resolvedConfig)
 
             // Sync to Room only if editing an existing saved event — never resurrect deleted events
             currentState.activeEventId?.let { existingId ->
                 eventRepository.saveEvent(
-                    CountdownEventEntity.fromConfig(currentConfig, existingId = existingId)
+                    CountdownEventEntity.fromConfig(resolvedConfig, existingId = existingId)
                 )
             }
 
             val today = EpochDayUtil.todayEpochDay()
-            val result = WallpaperRenderer.applyWallpaper(appContext, currentConfig)
+            val result = WallpaperRenderer.applyWallpaper(appContext, resolvedConfig)
             result.onSuccess { appliedTs ->
-                if (currentConfig.dailyAutoUpdate) {
+                // Record the exact applied appearance snapshot for each updated screen
+                if (appliedTarget == WallpaperTarget.HOME ||
+                    appliedTarget == WallpaperTarget.BOTH
+                ) {
+                    val homeSnap = resolvedConfig.snapshotFor(PlacementScreen.HOME)
+                    appliedHomeSnapshot = homeSnap
+                    repository.saveAppliedSnapshot(PlacementScreen.HOME, homeSnap)
+                }
+                if (appliedTarget == WallpaperTarget.LOCK ||
+                    appliedTarget == WallpaperTarget.BOTH
+                ) {
+                    val lockSnap = resolvedConfig.snapshotFor(PlacementScreen.LOCK)
+                    appliedLockSnapshot = lockSnap
+                    repository.saveAppliedSnapshot(PlacementScreen.LOCK, lockSnap)
+                }
+
+                // When both Home and Lock have been independently applied, ensure daily 12:00 AM
+                // auto-updates refresh BOTH screens with their own independent photos & layouts.
+                val finalMidnightTarget = if (
+                    promoteMidnightToBothIfSeparated &&
+                    appliedHomeSnapshot != null &&
+                    appliedLockSnapshot != null
+                ) {
+                    WallpaperTarget.BOTH
+                } else {
+                    appliedTarget
+                }
+
+                val finalizedConfig = resolvedConfig.copy(
+                    wallpaperTarget = finalMidnightTarget,
+                    lastAppliedTimestampMs = appliedTs,
+                    lastAppliedEpochDay = today
+                )
+                if (finalMidnightTarget != appliedTarget) {
+                    repository.saveConfig(finalizedConfig)
+                }
+
+                if (finalizedConfig.dailyAutoUpdate) {
                     MidnightScheduler.scheduleNextMidnight(appContext)
                 }
                 _uiState.update {
                     it.copy(
                         todayEpochDay = today,
                         config = it.config.copy(
+                            wallpaperTarget = finalMidnightTarget,
                             lastAppliedTimestampMs = appliedTs,
                             lastAppliedEpochDay = today
                         )
                     )
                 }
-                val msgRes = when (currentConfig.wallpaperTarget) {
+                val msgRes = when (appliedTarget) {
                     WallpaperTarget.HOME -> R.string.msg_wallpaper_applied_home
                     WallpaperTarget.LOCK -> R.string.msg_wallpaper_applied_lock
                     WallpaperTarget.BOTH -> R.string.msg_wallpaper_applied_both
@@ -936,6 +1163,66 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
                 showMessage(appContext.getString(R.string.msg_wallpaper_error))
             }
             _uiState.update { it.copy(isApplyingWallpaper = false) }
+        }
+    }
+
+    private fun resolveConfigForIndependentApply(
+        config: WallpaperConfig,
+        currentEditingScreen: PlacementScreen
+    ): Pair<WallpaperConfig, PlacementScreen> {
+        if (config.separateScreenLayouts) {
+            return config to currentEditingScreen
+        }
+        val currentDraft = config.snapshotFor(PlacementScreen.HOME)
+        val savedHome = appliedHomeSnapshot
+        val savedLock = appliedLockSnapshot
+
+        return when (config.wallpaperTarget) {
+            WallpaperTarget.LOCK -> {
+                if (savedHome != null && currentDraft != savedHome) {
+                    config.copy(
+                        separateScreenLayouts = true,
+                        backdropPreset = savedHome.backdropPreset,
+                        customPhotoPath = savedHome.customPhotoPath,
+                        backgroundTransform = savedHome.backgroundTransform,
+                        scrimAlpha = savedHome.scrimAlpha,
+                        countTransform = savedHome.countTransform,
+                        eventTransform = savedHome.eventTransform,
+                        lockBackdropPreset = currentDraft.backdropPreset,
+                        lockCustomPhotoPath = currentDraft.customPhotoPath,
+                        lockBackgroundTransform = currentDraft.backgroundTransform,
+                        lockScrimAlpha = currentDraft.scrimAlpha,
+                        lockCountTransform = currentDraft.countTransform,
+                        lockEventTransform = currentDraft.eventTransform
+                    ) to PlacementScreen.LOCK
+                } else {
+                    config to currentEditingScreen
+                }
+            }
+
+            WallpaperTarget.HOME -> {
+                if (savedLock != null && currentDraft != savedLock) {
+                    config.copy(
+                        separateScreenLayouts = true,
+                        backdropPreset = currentDraft.backdropPreset,
+                        customPhotoPath = currentDraft.customPhotoPath,
+                        backgroundTransform = currentDraft.backgroundTransform,
+                        scrimAlpha = currentDraft.scrimAlpha,
+                        countTransform = currentDraft.countTransform,
+                        eventTransform = currentDraft.eventTransform,
+                        lockBackdropPreset = savedLock.backdropPreset,
+                        lockCustomPhotoPath = savedLock.customPhotoPath,
+                        lockBackgroundTransform = savedLock.backgroundTransform,
+                        lockScrimAlpha = savedLock.scrimAlpha,
+                        lockCountTransform = savedLock.countTransform,
+                        lockEventTransform = savedLock.eventTransform
+                    ) to PlacementScreen.HOME
+                } else {
+                    config to currentEditingScreen
+                }
+            }
+
+            WallpaperTarget.BOTH -> config to currentEditingScreen
         }
     }
 

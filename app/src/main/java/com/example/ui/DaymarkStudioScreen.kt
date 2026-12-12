@@ -347,6 +347,7 @@ fun DaymarkStudioScreen(
                                     onTogglePauseUpdates = viewModel::requestTogglePauseWallpaperUpdates,
                                     onOpenStudio = { viewModel.openStudio(StudioTab.EVENT) },
                                     onOpenFullScreenPreview = viewModel::openFullScreenPreview,
+                                    onSelectPreviewScreen = { screen -> viewModel.selectPlacementMode(true, screen) },
                                     onOpenTemplates = { viewModel.selectDestination(MainDestination.TEMPLATES) },
                                     onApplyWallpaperClick = viewModel::openApplyTargetSheet,
                                     onSelectSavedEvent = viewModel::selectSavedEvent,
@@ -1099,7 +1100,9 @@ private fun StudioInspectorContent(
 
         StudioTab.PHOTO -> PhotoEditorPanel(
             config = uiState.config,
+            editingScreen = uiState.editingScreen,
             isImportingPhoto = uiState.isImportingPhoto,
+            onSelectPlacementMode = viewModel::selectPlacementMode,
             onPickCustomPhoto = onPickPhoto,
             onBrowseFiles = onBrowseFiles,
             onOpenAiAppLauncher = onOpenAiAppLauncher,

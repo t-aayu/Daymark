@@ -333,6 +333,21 @@ data class BackgroundTransform(
     }
 }
 
+data class ScreenAppearanceSnapshot(
+    val backdropPreset: BackdropPreset = BackdropPreset.DAYMARK_HORIZON,
+    val customPhotoPath: String? = null,
+    val backgroundTransform: BackgroundTransform = BackgroundTransform(),
+    val scrimAlpha: Float = 0.10f,
+    val countTransform: ElementTransform = ElementTransform(0.5f, 0.38f, 1.0f, 0f),
+    val eventTransform: ElementTransform = ElementTransform(0.5f, 0.49f, 1.0f, 0f)
+) {
+    fun hasDifferentBackdropFrom(other: ScreenAppearanceSnapshot): Boolean =
+        backdropPreset != other.backdropPreset ||
+            customPhotoPath != other.customPhotoPath ||
+            backgroundTransform != other.backgroundTransform ||
+            abs(scrimAlpha - other.scrimAlpha) > 0.005f
+}
+
 data class WallpaperConfig(
     val eventTitle: String = "Kyoto Trip",
     val phrasePrefix: String = "to",
@@ -366,6 +381,10 @@ data class WallpaperConfig(
         rotationDeg = 0f
     ),
     val separateScreenLayouts: Boolean = false,
+    val lockBackdropPreset: BackdropPreset = BackdropPreset.DAYMARK_HORIZON,
+    val lockCustomPhotoPath: String? = null,
+    val lockBackgroundTransform: BackgroundTransform = BackgroundTransform(),
+    val lockScrimAlpha: Float = 0.10f,
     val lockCountTransform: ElementTransform = ElementTransform(
         xFraction = 0.5f,
         yFraction = 0.54f,
@@ -391,6 +410,28 @@ data class WallpaperConfig(
 
     fun eventTransformFor(screen: PlacementScreen): ElementTransform =
         if (separateScreenLayouts && screen == PlacementScreen.LOCK) lockEventTransform else eventTransform
+
+    fun backdropPresetFor(screen: PlacementScreen): BackdropPreset =
+        if (separateScreenLayouts && screen == PlacementScreen.LOCK) lockBackdropPreset else backdropPreset
+
+    fun customPhotoPathFor(screen: PlacementScreen): String? =
+        if (separateScreenLayouts && screen == PlacementScreen.LOCK) lockCustomPhotoPath else customPhotoPath
+
+    fun backgroundTransformFor(screen: PlacementScreen): BackgroundTransform =
+        if (separateScreenLayouts && screen == PlacementScreen.LOCK) lockBackgroundTransform else backgroundTransform
+
+    fun scrimAlphaFor(screen: PlacementScreen): Float =
+        if (separateScreenLayouts && screen == PlacementScreen.LOCK) lockScrimAlpha else scrimAlpha
+
+    fun snapshotFor(screen: PlacementScreen): ScreenAppearanceSnapshot =
+        ScreenAppearanceSnapshot(
+            backdropPreset = backdropPresetFor(screen),
+            customPhotoPath = customPhotoPathFor(screen),
+            backgroundTransform = backgroundTransformFor(screen),
+            scrimAlpha = scrimAlphaFor(screen),
+            countTransform = countTransformFor(screen),
+            eventTransform = eventTransformFor(screen)
+        )
 }
 
 data class ComputedCountdown(

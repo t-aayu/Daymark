@@ -469,7 +469,7 @@ private fun FullScreenBottomControlDock(
 ) {
     val isBackdrop = selectedLayer == EditableLayer.BACKGROUND
     val currentScale = when (selectedLayer) {
-        EditableLayer.BACKGROUND -> config.backgroundTransform.scale
+        EditableLayer.BACKGROUND -> config.backgroundTransformFor(editingScreen).scale
         EditableLayer.EVENT -> config.eventTransformFor(editingScreen).scale
         else -> config.countTransformFor(editingScreen).scale
     }

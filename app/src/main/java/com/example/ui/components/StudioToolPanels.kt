@@ -571,7 +571,9 @@ private fun DateSelectorCard(
 @Composable
 fun PhotoEditorPanel(
     config: WallpaperConfig,
+    editingScreen: PlacementScreen,
     isImportingPhoto: Boolean,
+    onSelectPlacementMode: (separate: Boolean, screen: PlacementScreen) -> Unit,
     onPickCustomPhoto: () -> Unit,
     onBrowseFiles: () -> Unit,
     onOpenAiAppLauncher: () -> Unit,
@@ -584,7 +586,11 @@ fun PhotoEditorPanel(
     modifier: Modifier = Modifier
 ) {
     val scroll = rememberScrollState()
-    val hasCustomPhoto = !config.customPhotoPath.isNullOrBlank() && File(config.customPhotoPath).exists()
+    val activeBackdropPreset = config.backdropPresetFor(editingScreen)
+    val activeCustomPhotoPath = config.customPhotoPathFor(editingScreen)
+    val activeBgTransform = config.backgroundTransformFor(editingScreen)
+    val activeScrimAlpha = config.scrimAlphaFor(editingScreen)
+    val hasCustomPhoto = !activeCustomPhotoPath.isNullOrBlank() && File(activeCustomPhotoPath).exists()
 
     Column(
         modifier = modifier
@@ -593,6 +599,72 @@ fun PhotoEditorPanel(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        if (config.separateScreenLayouts) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = if (editingScreen == PlacementScreen.LOCK) Icons.Rounded.Lock else Icons.Rounded.Home,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = if (editingScreen == PlacementScreen.LOCK) {
+                                stringResource(R.string.editing_lock_photo)
+                            } else {
+                                stringResource(R.string.editing_home_photo)
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(
+                            PlacementScreen.HOME to stringResource(R.string.placement_home),
+                            PlacementScreen.LOCK to stringResource(R.string.placement_lock)
+                        ).forEach { (screen, label) ->
+                            val selected = editingScreen == screen
+                            Surface(
+                                onClick = { onSelectPlacementMode(true, screen) },
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                                ),
+                                modifier = Modifier.testTag("photo_panel_screen_${screen.name.lowercase()}")
+                            ) {
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Primary Custom Photo Picker CTA (Zero-permission Android Photo Picker)
         Surface(
             onClick = onPickCustomPhoto,
@@ -738,10 +810,10 @@ fun PhotoEditorPanel(
             contentPadding = PaddingValues(end = 4.dp)
         ) {
             items(presets) { preset ->
-                val selected = config.backdropPreset == preset
+                val selected = activeBackdropPreset == preset
                 BackdropThumbnailCard(
                     preset = preset,
-                    customPhotoPath = config.customPhotoPath,
+                    customPhotoPath = activeCustomPhotoPath,
                     selected = selected,
                     onClick = { onSelectPreset(preset) }
                 )
@@ -770,7 +842,7 @@ fun PhotoEditorPanel(
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Text(
-                        text = "${(config.backgroundTransform.scale * 100).roundToInt()}%",
+                        text = "${(activeBgTransform.scale * 100).roundToInt()}%",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -807,7 +879,7 @@ fun PhotoEditorPanel(
                     }
 
                     Slider(
-                        value = config.backgroundTransform.scale,
+                        value = activeBgTransform.scale,
                         onValueChange = onBackgroundScaleChange,
                         valueRange = BackgroundTransform.MIN_SCALE..BackgroundTransform.MAX_SCALE,
                         colors = SliderDefaults.colors(
@@ -868,7 +940,7 @@ fun PhotoEditorPanel(
 
                     OutlinedButton(
                         onClick = onResetBackgroundTransform,
-                        enabled = !config.backgroundTransform.isDefault,
+                        enabled = !activeBgTransform.isDefault,
                         shape = RoundedCornerShape(12.dp),
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
@@ -904,13 +976,13 @@ fun PhotoEditorPanel(
                     color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
-                    text = "${(config.scrimAlpha * 100).roundToInt()}%",
+                    text = "${(activeScrimAlpha * 100).roundToInt()}%",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary
                 )
             }
             Slider(
-                value = config.scrimAlpha,
+                value = activeScrimAlpha,
                 onValueChange = onScrimChange,
                 valueRange = 0f..0.72f,
                 colors = SliderDefaults.colors(
