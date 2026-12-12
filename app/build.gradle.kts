@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.daymark.vqxknr"
     minSdk = 24
     targetSdk = 36
-    versionCode = 20002
-    versionName = "2.0.2"
+    versionCode = 20100
+    versionName = "2.1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

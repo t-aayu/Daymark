@@ -11,6 +11,7 @@ import com.example.data.local.CountdownEventEntity
 import com.example.data.local.DaymarkDatabase
 import com.example.model.AppAccent
 import com.example.model.BackdropPreset
+import com.example.model.BackgroundTransform
 import com.example.model.CountDirection
 import com.example.model.DesignStyle
 import com.example.model.EditableLayer
@@ -77,6 +78,7 @@ data class DaymarkUiState(
     val activeTab: StudioTab? = StudioTab.EVENT,
     val selectedLayer: EditableLayer = EditableLayer.COUNT,
     val editingScreen: PlacementScreen = PlacementScreen.HOME,
+    val isFullScreenPreview: Boolean = false,
     val isCleanPreview: Boolean = false,
     val showLockClockOverlay: Boolean = true,
     val showApplyTargetSheet: Boolean = false,
@@ -190,6 +192,7 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
             it.copy(
                 currentDestination = destination,
                 isSettingsOpen = false,
+                isFullScreenPreview = false,
                 isCleanPreview = false
             )
         }
@@ -200,8 +203,28 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
             it.copy(
                 currentDestination = MainDestination.STUDIO,
                 isSettingsOpen = false,
+                isFullScreenPreview = false,
                 isCleanPreview = false,
                 activeTab = tab ?: it.activeTab ?: StudioTab.EVENT
+            )
+        }
+    }
+
+    fun openFullScreenPreview() {
+        _uiState.update {
+            it.copy(
+                isFullScreenPreview = true,
+                isCleanPreview = false,
+                isSettingsOpen = false
+            )
+        }
+    }
+
+    fun closeFullScreenPreview() {
+        _uiState.update {
+            it.copy(
+                isFullScreenPreview = false,
+                isCleanPreview = false
             )
         }
     }
@@ -241,6 +264,7 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
         updateConfig { current ->
             current.copy(
                 backdropPreset = template.backdropPreset,
+                backgroundTransform = BackgroundTransform(),
                 designStyle = template.designStyle,
                 font = template.font,
                 textColorArgb = template.textColorArgb,
@@ -275,11 +299,15 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
 
     fun toggleCleanPreview() {
         _uiState.update { state ->
-            val next = !state.isCleanPreview
-            state.copy(
-                isCleanPreview = next,
-                activeTab = if (next) null else state.activeTab
-            )
+            if (!state.isFullScreenPreview) {
+                state.copy(
+                    isFullScreenPreview = true,
+                    isCleanPreview = false,
+                    activeTab = null
+                )
+            } else {
+                state.copy(isCleanPreview = !state.isCleanPreview)
+            }
         }
     }
 
@@ -348,7 +376,11 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
 
     fun onGestureStart(targetLayer: EditableLayer) {
         _uiState.update { state ->
-            val effectiveLayer = if (state.config.linkElements) EditableLayer.LINKED else targetLayer
+            val effectiveLayer = when {
+                targetLayer == EditableLayer.BACKGROUND -> EditableLayer.BACKGROUND
+                state.config.linkElements -> EditableLayer.LINKED
+                else -> targetLayer
+            }
             state.copy(selectedLayer = effectiveLayer, isCleanPreview = false)
         }
     }
@@ -361,7 +393,11 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
         rotationDeltaDeg: Float
     ) {
         _uiState.update { state ->
-            val effectiveLayer = if (state.config.linkElements) EditableLayer.LINKED else targetLayer
+            val effectiveLayer = when {
+                targetLayer == EditableLayer.BACKGROUND -> EditableLayer.BACKGROUND
+                state.config.linkElements -> EditableLayer.LINKED
+                else -> targetLayer
+            }
             val isEditingLock = state.config.separateScreenLayouts && state.editingScreen == PlacementScreen.LOCK
             val currentCount = state.config.countTransformFor(state.editingScreen)
             val currentEvent = state.config.eventTransformFor(state.editingScreen)
@@ -400,6 +436,31 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
                 }
 
             val updatedConfig = when (effectiveLayer) {
+                EditableLayer.BACKGROUND -> {
+                    val bg = state.config.backgroundTransform.clamped()
+                    val newScale = (bg.scale * zoomFactor).coerceIn(
+                        BackgroundTransform.MIN_SCALE,
+                        BackgroundTransform.MAX_SCALE
+                    )
+                    var newOffX = bg.offsetXFraction + dxFraction
+                    var newOffY = bg.offsetYFraction + dyFraction
+                    if (abs(newOffX) < 0.014f && abs(dxFraction) > 0.0005f) {
+                        newOffX = 0f
+                        snapX = true
+                    }
+                    if (abs(newOffY) < 0.014f && abs(dyFraction) > 0.0005f) {
+                        newOffY = 0f
+                        snapY = true
+                    }
+                    state.config.copy(
+                        backgroundTransform = BackgroundTransform(
+                            scale = newScale,
+                            offsetXFraction = newOffX,
+                            offsetYFraction = newOffY
+                        ).clamped()
+                    )
+                }
+
                 EditableLayer.COUNT -> withTransforms(applyDelta(currentCount), currentEvent)
                 EditableLayer.EVENT -> withTransforms(currentCount, applyDelta(currentEvent))
                 EditableLayer.LINKED -> {
@@ -457,7 +518,34 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
         _uiState.update { it.copy(isSnappedCenterX = false, isSnappedCenterY = false) }
     }
 
+    fun setBackgroundScale(scale: Float) {
+        updateConfig { current ->
+            current.copy(
+                backgroundTransform = current.backgroundTransform.copy(scale = scale).clamped()
+            )
+        }
+    }
+
+    fun adjustBackgroundZoomBy(delta: Float) {
+        updateConfig { current ->
+            val next = (current.backgroundTransform.scale + delta)
+                .coerceIn(BackgroundTransform.MIN_SCALE, BackgroundTransform.MAX_SCALE)
+            current.copy(
+                backgroundTransform = current.backgroundTransform.copy(scale = next).clamped()
+            )
+        }
+    }
+
+    fun resetBackgroundTransform() {
+        updateConfig { it.copy(backgroundTransform = BackgroundTransform()) }
+        showMessage(appContext.getString(R.string.msg_backdrop_reset))
+    }
+
     fun setActiveScale(scale: Float) {
+        if (_uiState.value.selectedLayer == EditableLayer.BACKGROUND) {
+            setBackgroundScale(scale)
+            return
+        }
         val clamped = scale.coerceIn(0.45f, 2.8f)
         _uiState.update { state ->
             val isEditingLock = state.config.separateScreenLayouts && state.editingScreen == PlacementScreen.LOCK
@@ -467,6 +555,7 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
                 EditableLayer.COUNT -> curCount.copy(scale = clamped) to curEvent
                 EditableLayer.EVENT -> curCount to curEvent.copy(scale = clamped)
                 EditableLayer.LINKED -> curCount.copy(scale = clamped) to curEvent.copy(scale = clamped)
+                EditableLayer.BACKGROUND -> curCount to curEvent
             }
             val updated = if (isEditingLock) {
                 state.config.copy(lockCountTransform = nextCount, lockEventTransform = nextEvent)
@@ -642,7 +731,14 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
     // --- Photo & Style ---
 
     fun selectBackdropPreset(preset: BackdropPreset) {
-        updateConfig { it.copy(backdropPreset = preset) }
+        updateConfig { current ->
+            val nextTransform = if (current.backdropPreset != preset) {
+                BackgroundTransform()
+            } else {
+                current.backgroundTransform
+            }
+            current.copy(backdropPreset = preset, backgroundTransform = nextTransform)
+        }
     }
 
     fun updateScrimAlpha(alpha: Float) {
@@ -657,7 +753,8 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
                 updateConfig {
                     it.copy(
                         backdropPreset = BackdropPreset.CUSTOM,
-                        customPhotoPath = path
+                        customPhotoPath = path,
+                        backgroundTransform = BackgroundTransform()
                     )
                 }
                 showMessage(appContext.getString(R.string.msg_photo_loaded))

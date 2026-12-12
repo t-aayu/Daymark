@@ -98,6 +98,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
+import com.example.model.EditableLayer
 import com.example.model.EpochDayUtil
 import com.example.model.WallpaperTarget
 import com.example.ui.components.AiAppLauncherSheet
@@ -106,6 +107,7 @@ import com.example.ui.components.DaymarkBrandBadge
 import com.example.ui.components.DaymarkConfirmationDialog
 import com.example.ui.components.DaymarkDatePickerModal
 import com.example.ui.components.EventEditorPanel
+import com.example.ui.components.FullScreenWallpaperEditor
 import com.example.ui.components.InteractiveWallpaperStage
 import com.example.ui.components.PhotoEditorPanel
 import com.example.ui.components.ScheduleEditorPanel
@@ -186,7 +188,7 @@ fun DaymarkStudioScreen(
     }
 
     BackHandler(
-        enabled = !uiState.isSettingsOpen && (
+        enabled = !uiState.isSettingsOpen && !uiState.isFullScreenPreview && (
             uiState.isCleanPreview ||
                 (uiState.currentDestination == MainDestination.STUDIO && uiState.activeTab != null) ||
                 uiState.currentDestination != MainDestination.DASHBOARD
@@ -252,7 +254,41 @@ fun DaymarkStudioScreen(
             }
         }
     ) { innerPadding ->
-        if (uiState.isSettingsOpen) {
+        if (uiState.isFullScreenPreview) {
+            FullScreenWallpaperEditor(
+                config = uiState.config,
+                todayEpochDay = uiState.todayEpochDay,
+                selectedLayer = uiState.selectedLayer,
+                editingScreen = uiState.editingScreen,
+                isCleanPreview = uiState.isCleanPreview,
+                showLockClockOverlay = uiState.showLockClockOverlay,
+                isSnappedCenterX = uiState.isSnappedCenterX,
+                isSnappedCenterY = uiState.isSnappedCenterY,
+                isApplying = uiState.isApplyingWallpaper,
+                onSelectLayer = viewModel::selectLayer,
+                onSelectPlacementMode = viewModel::selectPlacementMode,
+                onGestureStart = viewModel::onGestureStart,
+                onTransformGesture = viewModel::onTransformGesture,
+                onGestureEnd = viewModel::onGestureEnd,
+                onSetActiveScale = viewModel::setActiveScale,
+                onAdjustBackgroundZoom = viewModel::adjustBackgroundZoomBy,
+                onResetLayout = viewModel::requestResetLayout,
+                onResetBackdrop = viewModel::resetBackgroundTransform,
+                onToggleLockClockOverlay = viewModel::toggleLockClockOverlay,
+                onToggleCleanPreview = viewModel::toggleCleanPreview,
+                onDirectionChange = viewModel::updateCountDirection,
+                onEventTitleChange = viewModel::updateEventTitle,
+                onPhrasePrefixChange = viewModel::updatePhrasePrefix,
+                onOpenCountFromPicker = { viewModel.openDatePicker(ActiveDatePicker.COUNT_FROM) },
+                onOpenTargetPicker = { viewModel.openDatePicker(ActiveDatePicker.TARGET) },
+                onShowSubtitleChange = viewModel::setShowDateSubtitle,
+                onShowProgressChange = viewModel::setShowProgressBar,
+                onUppercaseChange = viewModel::setUppercase,
+                onSelectAlign = viewModel::selectTextAlign,
+                onApplyClick = viewModel::openApplyTargetSheet,
+                onClose = viewModel::closeFullScreenPreview
+            )
+        } else if (uiState.isSettingsOpen) {
             SettingsScreen(
                 config = uiState.config,
                 nextMidnightIn = uiState.nextMidnightIn,
@@ -310,6 +346,7 @@ fun DaymarkStudioScreen(
                                     uiState = uiState,
                                     onTogglePauseUpdates = viewModel::requestTogglePauseWallpaperUpdates,
                                     onOpenStudio = { viewModel.openStudio(StudioTab.EVENT) },
+                                    onOpenFullScreenPreview = viewModel::openFullScreenPreview,
                                     onOpenTemplates = { viewModel.selectDestination(MainDestination.TEMPLATES) },
                                     onApplyWallpaperClick = viewModel::openApplyTargetSheet,
                                     onSelectSavedEvent = viewModel::selectSavedEvent,
@@ -594,6 +631,8 @@ private fun CompactStudioContent(
                 onTransformGesture = viewModel::onTransformGesture,
                 onGestureEnd = viewModel::onGestureEnd,
                 onResetLayout = viewModel::requestResetLayout,
+                onResetBackdrop = viewModel::resetBackgroundTransform,
+                onOpenFullScreenPreview = viewModel::openFullScreenPreview,
                 compactControls = isInspectorOpen,
                 modifier = Modifier
                     .weight(if (isImeVisible && isInspectorOpen) 0.28f else 1f)
@@ -684,6 +723,8 @@ private fun WideStudioContent(
             onTransformGesture = viewModel::onTransformGesture,
             onGestureEnd = viewModel::onGestureEnd,
             onResetLayout = viewModel::requestResetLayout,
+            onResetBackdrop = viewModel::resetBackgroundTransform,
+            onOpenFullScreenPreview = viewModel::openFullScreenPreview,
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
@@ -1063,6 +1104,13 @@ private fun StudioInspectorContent(
             onBrowseFiles = onBrowseFiles,
             onOpenAiAppLauncher = onOpenAiAppLauncher,
             onSelectPreset = viewModel::selectBackdropPreset,
+            onBackgroundScaleChange = viewModel::setBackgroundScale,
+            onAdjustBackgroundZoom = viewModel::adjustBackgroundZoomBy,
+            onResetBackgroundTransform = viewModel::resetBackgroundTransform,
+            onAdjustBackgroundOnCanvas = {
+                viewModel.selectLayer(EditableLayer.BACKGROUND)
+                viewModel.collapsePanel()
+            },
             onScrimChange = viewModel::updateScrimAlpha,
             modifier = modifier
         )

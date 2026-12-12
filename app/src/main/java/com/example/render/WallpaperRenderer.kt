@@ -18,6 +18,7 @@ import android.text.TextPaint
 import androidx.core.content.res.ResourcesCompat
 import com.example.data.WallpaperRepository
 import com.example.model.BackdropPreset
+import com.example.model.BackgroundTransform
 import com.example.model.DesignStyle
 import com.example.model.EpochDayUtil
 import com.example.model.PlacementScreen
@@ -121,13 +122,21 @@ object WallpaperRenderer {
         val output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(output)
 
-        // 1. Background image (center-crop) or procedural Daymark gradient/abstract backdrop
-        val bgBitmap = decodeBackgroundBitmap(context, config, width, height)
+        // 1. Background image (center-crop with zoom/pan) or procedural Daymark gradient/abstract backdrop
+        canvas.drawColor(Color.rgb(10, 11, 15))
+        val bgTransform = config.backgroundTransform.clamped()
+        val decodeZoomBoost = bgTransform.scale.coerceIn(1f, 2f)
+        val bgBitmap = decodeBackgroundBitmap(
+            context = context,
+            config = config,
+            reqW = (width * decodeZoomBoost).roundToInt(),
+            reqH = (height * decodeZoomBoost).roundToInt()
+        )
         if (bgBitmap != null) {
-            drawCenterCropped(canvas, bgBitmap, width.toFloat(), height.toFloat())
+            drawCenterCropped(canvas, bgBitmap, width.toFloat(), height.toFloat(), bgTransform)
             bgBitmap.recycle()
         } else {
-            drawProceduralBackdrop(canvas, config.backdropPreset, width.toFloat(), height.toFloat())
+            drawProceduralBackdrop(canvas, config.backdropPreset, width.toFloat(), height.toFloat(), bgTransform)
         }
 
         // 2. Scrim dimming + subtle atmospheric vignette
@@ -470,8 +479,10 @@ object WallpaperRenderer {
         canvas: Canvas,
         preset: BackdropPreset,
         width: Float,
-        height: Float
+        height: Float,
+        bgTransform: BackgroundTransform
     ) {
+        val clamped = bgTransform.clamped()
         val startColor = preset.gradientStartArgb.toInt()
         val midColor = preset.gradientMidArgb.toInt()
         val endColor = preset.gradientEndArgb.toInt()
@@ -486,6 +497,14 @@ object WallpaperRenderer {
         }
         canvas.drawRect(0f, 0f, width, height, basePaint)
 
+        canvas.save()
+        canvas.translate(
+            width / 2f + clamped.offsetXFraction * width,
+            height / 2f + clamped.offsetYFraction * height
+        )
+        canvas.scale(clamped.scale, clamped.scale)
+        canvas.translate(-width / 2f, -height / 2f)
+
         // Subtle luminous orb near upper-center for depth
         val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             shader = android.graphics.RadialGradient(
@@ -497,7 +516,7 @@ object WallpaperRenderer {
                 Shader.TileMode.CLAMP
             )
         }
-        canvas.drawRect(0f, 0f, width, height, glowPaint)
+        canvas.drawRect(-width, -height, width * 2f, height * 2f, glowPaint)
 
         if (preset.hasAbstractTimeArcs) {
             val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -514,6 +533,7 @@ object WallpaperRenderer {
                 canvas.drawArc(oval, -60f + idx * 35f, 255f, false, ringPaint)
             }
         }
+        canvas.restore()
     }
 
     private fun buildStaticLayout(
@@ -572,14 +592,27 @@ object WallpaperRenderer {
         return inSampleSize.coerceAtLeast(1)
     }
 
-    private fun drawCenterCropped(canvas: Canvas, source: Bitmap, targetW: Float, targetH: Float) {
-        val scale = max(targetW / source.width.toFloat(), targetH / source.height.toFloat())
-        val scaledW = source.width * scale
-        val scaledH = source.height * scale
-        val left = (targetW - scaledW) / 2f
-        val top = (targetH - scaledH) / 2f
-        val destRect = RectF(left, top, left + scaledW, top + scaledH)
+    private fun drawCenterCropped(
+        canvas: Canvas,
+        source: Bitmap,
+        targetW: Float,
+        targetH: Float,
+        bgTransform: BackgroundTransform
+    ) {
+        val clamped = bgTransform.clamped()
+        val baseScale = max(targetW / source.width.toFloat(), targetH / source.height.toFloat())
+        val scaledW = source.width * baseScale
+        val scaledH = source.height * baseScale
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+        canvas.save()
+        canvas.translate(
+            targetW / 2f + clamped.offsetXFraction * targetW,
+            targetH / 2f + clamped.offsetYFraction * targetH
+        )
+        canvas.scale(clamped.scale, clamped.scale)
+        val destRect = RectF(-scaledW / 2f, -scaledH / 2f, scaledW / 2f, scaledH / 2f)
         canvas.drawBitmap(source, null, destRect, paint)
+        canvas.restore()
     }
 }

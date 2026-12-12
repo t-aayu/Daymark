@@ -22,9 +22,11 @@
 
     <!-- Gesture hints & selection -->
     <string name="gesture_hint">Drag to move · Pinch with 2 fingers to resize &amp; rotate</string>
+    <string name="gesture_hint_backdrop">Drag to reposition wallpaper · Pinch to zoom in or out</string>
     <string name="layer_linked">Linked</string>
     <string name="layer_count">Days</string>
     <string name="layer_event">Event</string>
+    <string name="layer_backdrop">Photo</string>
     <string name="layer_mode_linked">Move Together</string>
     <string name="layer_mode_separate">Separate Layers</string>
     <string name="placement_same">Same</string>
@@ -53,6 +55,14 @@
     <string name="action_pick_photo">Choose Custom Photo</string>
     <string name="subtitle_pick_photo">Pick any image from your device</string>
     <string name="section_studio_backdrops">Studio Backdrops</string>
+    <string name="label_wallpaper_zoom">Wallpaper Zoom &amp; Framing</string>
+    <string name="hint_wallpaper_zoom">Pinch &amp; drag with Photo selected to zoom in, zoom out, or reframe</string>
+    <string name="action_reset_backdrop">Reset Framing</string>
+    <string name="action_adjust_on_canvas">Pinch &amp; Pan on Canvas</string>
+    <string name="cd_zoom_out">Zoom out</string>
+    <string name="cd_zoom_in">Zoom in</string>
+    <string name="cd_text_smaller">Decrease text size</string>
+    <string name="cd_text_larger">Increase text size</string>
     <string name="label_dim_overlay">Photo Scrim Dimming</string>
     <string name="backdrop_alpine">Alpine Dusk</string>
     <string name="backdrop_dunes">Terracotta Dunes</string>
@@ -92,6 +102,7 @@
     <string name="msg_midnight_enabled">Daily 12:00 AM auto-update scheduled</string>
     <string name="msg_midnight_disabled">Daily midnight auto-update paused</string>
     <string name="msg_layout_reset">Text position and scale reset</string>
+    <string name="msg_backdrop_reset">Wallpaper zoom and framing reset</string>
 
     <!-- AI App Prompt Launcher -->
     <string name="action_launch_ai_app">Generate with AI App</string>
@@ -162,7 +173,7 @@
     <string name="subtitle_dynamic_color">Adapt surfaces and accents to your device wallpaper with Material You</string>
     <string name="subtitle_dynamic_color_unavailable">Requires Android 12 or newer</string>
     <string name="section_settings_about">About &amp; Privacy</string>
-    <string name="about_app_version">Daymark · Version 2.0.2</string>
+    <string name="about_app_version">Daymark · Version 2.1.0</string>
     <string name="about_app_description">Daily midnight countdown wallpaper studio with custom photo backgrounds, bundled typography, and intuitive two-finger gesture editing.</string>
     <string name="privacy_title">Privacy &amp; On-Device Storage</string>
     <string name="privacy_body">Daymark works 100% locally on your device. Your countdown events, preferences, and chosen background photos are stored privately on-device using Room and DataStore—never uploaded, tracked, or shared. Photos are selected via the zero-permission Android Photo Picker, and only SET_WALLPAPER and RECEIVE_BOOT_COMPLETED are used to refresh your wallpaper at midnight.</string>
@@ -224,4 +235,16 @@
     <string name="confirm_apply_wallpaper_title">Set Wallpaper Now?</string>
     <string name="confirm_apply_wallpaper_body">Apply \"%1$s\" to your %2$s immediately?</string>
     <string name="confirm_apply_wallpaper_action">Set Wallpaper</string>
+
+    <!-- Full-Screen Interactive Preview & Editor -->
+    <string name="cd_open_fullscreen_preview">Open full-screen wallpaper preview</string>
+    <string name="cd_exit_fullscreen_preview">Exit full-screen preview</string>
+    <string name="action_fullscreen_preview">Full Preview</string>
+    <string name="action_edit_text">Edit Text</string>
+    <string name="action_done">Done</string>
+    <string name="action_show_controls">Show Controls</string>
+    <string name="title_quick_text_editor">Edit Wallpaper Text</string>
+    <string name="label_text_size">Text Size</string>
+    <string name="label_zoom_level">Zoom</string>
+    <string name="hint_fullscreen_clean">Tap anywhere to restore editing controls</string>
 </resources>

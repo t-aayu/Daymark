@@ -17,6 +17,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.AppAccent
 import com.example.model.BackdropPreset
+import com.example.model.BackgroundTransform
 import com.example.model.CountDirection
 import com.example.model.DesignStyle
 import com.example.model.ElementTransform
@@ -51,6 +52,9 @@ class WallpaperRepository(private val appContext: Context) {
         val SHOW_PROGRESS_BAR = booleanPreferencesKey("show_progress_bar")
         val BACKDROP_PRESET = stringPreferencesKey("backdrop_preset")
         val CUSTOM_PHOTO_PATH = stringPreferencesKey("custom_photo_path")
+        val BG_SCALE = floatPreferencesKey("bg_scale")
+        val BG_OFFSET_X = floatPreferencesKey("bg_offset_x")
+        val BG_OFFSET_Y = floatPreferencesKey("bg_offset_y")
         val SCRIM_ALPHA = floatPreferencesKey("scrim_alpha")
         val FONT = stringPreferencesKey("font")
         val DESIGN_STYLE = stringPreferencesKey("design_style")
@@ -119,6 +123,11 @@ class WallpaperRepository(private val appContext: Context) {
             showProgressBar = prefs[Keys.SHOW_PROGRESS_BAR] ?: defaultConfig.showProgressBar,
             backdropPreset = resolvedPreset,
             customPhotoPath = savedCustomPath,
+            backgroundTransform = BackgroundTransform(
+                scale = prefs[Keys.BG_SCALE] ?: defaultConfig.backgroundTransform.scale,
+                offsetXFraction = prefs[Keys.BG_OFFSET_X] ?: defaultConfig.backgroundTransform.offsetXFraction,
+                offsetYFraction = prefs[Keys.BG_OFFSET_Y] ?: defaultConfig.backgroundTransform.offsetYFraction
+            ).clamped(),
             scrimAlpha = prefs[Keys.SCRIM_ALPHA] ?: defaultConfig.scrimAlpha,
             font = prefs[Keys.FONT]?.let {
                 runCatching { WallpaperFont.valueOf(it) }.getOrNull()
@@ -190,6 +199,9 @@ class WallpaperRepository(private val appContext: Context) {
             if (config.customPhotoPath != null) {
                 prefs[Keys.CUSTOM_PHOTO_PATH] = config.customPhotoPath
             }
+            prefs[Keys.BG_SCALE] = config.backgroundTransform.scale
+            prefs[Keys.BG_OFFSET_X] = config.backgroundTransform.offsetXFraction
+            prefs[Keys.BG_OFFSET_Y] = config.backgroundTransform.offsetYFraction
             prefs[Keys.SCRIM_ALPHA] = config.scrimAlpha
             prefs[Keys.FONT] = config.font.name
             prefs[Keys.DESIGN_STYLE] = config.designStyle.name

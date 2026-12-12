@@ -126,7 +126,8 @@ enum class TextAlignOption(val displayName: String) {
 enum class EditableLayer {
     LINKED,
     COUNT,
-    EVENT
+    EVENT,
+    BACKGROUND
 }
 
 enum class BackdropPreset(
@@ -306,6 +307,32 @@ data class ElementTransform(
     )
 }
 
+data class BackgroundTransform(
+    val scale: Float = 1.0f,
+    val offsetXFraction: Float = 0f,
+    val offsetYFraction: Float = 0f
+) {
+    fun clamped(): BackgroundTransform {
+        val safeScale = scale.coerceIn(MIN_SCALE, MAX_SCALE)
+        val maxOffset = (0.65f + (safeScale - 1f).coerceAtLeast(0f) * 0.55f).coerceIn(0.65f, 2.2f)
+        return BackgroundTransform(
+            scale = safeScale,
+            offsetXFraction = offsetXFraction.coerceIn(-maxOffset, maxOffset),
+            offsetYFraction = offsetYFraction.coerceIn(-maxOffset, maxOffset)
+        )
+    }
+
+    val isDefault: Boolean
+        get() = abs(scale - 1.0f) < 0.005f &&
+            abs(offsetXFraction) < 0.005f &&
+            abs(offsetYFraction) < 0.005f
+
+    companion object {
+        const val MIN_SCALE = 0.5f
+        const val MAX_SCALE = 3.5f
+    }
+}
+
 data class WallpaperConfig(
     val eventTitle: String = "Kyoto Trip",
     val phrasePrefix: String = "to",
@@ -316,6 +343,7 @@ data class WallpaperConfig(
     val showProgressBar: Boolean = false,
     val backdropPreset: BackdropPreset = BackdropPreset.DAYMARK_HORIZON,
     val customPhotoPath: String? = null,
+    val backgroundTransform: BackgroundTransform = BackgroundTransform(),
     val scrimAlpha: Float = 0.10f,
     val font: WallpaperFont = WallpaperFont.SPACE_GROTESK,
     val designStyle: DesignStyle = DesignStyle.MINIMAL,

@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.model.AppAccent
+import com.example.model.BackgroundTransform
 import com.example.model.CuratedWallpaperTemplates
 import com.example.model.CountDirection
 import com.example.model.ElementTransform
@@ -98,5 +99,21 @@ class ExampleUnitTest {
         val split = shared.copy(separateScreenLayouts = true)
         assertEquals(homeCount, split.countTransformFor(PlacementScreen.HOME))
         assertEquals(lockCount, split.countTransformFor(PlacementScreen.LOCK))
+    }
+
+    @Test
+    fun backgroundTransformClampsZoomAndOffsetsSafely() {
+        val defaultBg = BackgroundTransform()
+        assertTrue(defaultBg.isDefault)
+
+        val zoomedIn = BackgroundTransform(scale = 8.0f, offsetXFraction = 5.0f, offsetYFraction = -5.0f).clamped()
+        assertEquals(BackgroundTransform.MAX_SCALE, zoomedIn.scale, 0.001f)
+        assertTrue(zoomedIn.offsetXFraction <= 2.2f)
+        assertTrue(zoomedIn.offsetYFraction >= -2.2f)
+        assertFalse(zoomedIn.isDefault)
+
+        val zoomedOut = BackgroundTransform(scale = 0.1f, offsetXFraction = 0.2f, offsetYFraction = -0.2f).clamped()
+        assertEquals(BackgroundTransform.MIN_SCALE, zoomedOut.scale, 0.001f)
+        assertEquals(0.2f, zoomedOut.offsetXFraction, 0.001f)
     }
 }

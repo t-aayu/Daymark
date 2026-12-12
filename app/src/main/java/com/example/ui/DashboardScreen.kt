@@ -13,6 +13,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.CalendarToday
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Wallpaper
@@ -90,6 +92,7 @@ fun DashboardScreen(
     uiState: DaymarkUiState,
     onTogglePauseUpdates: () -> Unit,
     onOpenStudio: () -> Unit,
+    onOpenFullScreenPreview: () -> Unit,
     onOpenTemplates: () -> Unit,
     onApplyWallpaperClick: () -> Unit,
     onSelectSavedEvent: (CountdownEventEntity) -> Unit,
@@ -134,6 +137,7 @@ fun DashboardScreen(
                 config = uiState.config,
                 computed = computed,
                 isApplying = uiState.isApplyingWallpaper,
+                onPreviewClick = onOpenFullScreenPreview,
                 onCustomizeClick = onOpenStudio,
                 onApplyClick = onApplyWallpaperClick
             )
@@ -454,6 +458,7 @@ private fun ActiveWallpaperShowcaseCard(
     config: WallpaperConfig,
     computed: com.example.model.ComputedCountdown,
     isApplying: Boolean,
+    onPreviewClick: () -> Unit,
     onCustomizeClick: () -> Unit,
     onApplyClick: () -> Unit
 ) {
@@ -478,21 +483,48 @@ private fun ActiveWallpaperShowcaseCard(
                 horizontalArrangement = Arrangement.spacedBy(if (isCompactCard) 12.dp else 16.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                WallpaperMiniPreview(
-                    preset = config.backdropPreset,
-                    customPhotoPath = config.customPhotoPath,
-                    designStyle = config.designStyle,
-                    font = config.font,
-                    textColorArgb = config.textColorArgb,
-                    scrimAlpha = config.scrimAlpha,
-                    computed = computed,
-                    showDateSubtitle = config.showDateSubtitle,
-                    showProgressBar = config.showProgressBar,
-                    isUppercase = config.isUppercase,
-                    aspectRatio = 9f / 16f,
-                    cornerRadius = 16.dp,
-                    modifier = Modifier.width(thumbWidth)
-                )
+                Box(
+                    modifier = Modifier
+                        .width(thumbWidth)
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable(onClick = onPreviewClick)
+                        .testTag("dashboard_wallpaper_fullscreen_preview")
+                ) {
+                    WallpaperMiniPreview(
+                        preset = config.backdropPreset,
+                        customPhotoPath = config.customPhotoPath,
+                        backgroundTransform = config.backgroundTransform,
+                        designStyle = config.designStyle,
+                        font = config.font,
+                        textColorArgb = config.textColorArgb,
+                        scrimAlpha = config.scrimAlpha,
+                        computed = computed,
+                        showDateSubtitle = config.showDateSubtitle,
+                        showProgressBar = config.showProgressBar,
+                        isUppercase = config.isUppercase,
+                        aspectRatio = 9f / 16f,
+                        cornerRadius = 16.dp,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Surface(
+                        shape = CircleShape,
+                        color = Color(0xFF0A1424).copy(alpha = 0.65f),
+                        border = BorderStroke(0.8.dp, Color.White.copy(alpha = 0.30f)),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                            .size(24.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.OpenInFull,
+                                contentDescription = stringResource(R.string.cd_open_fullscreen_preview),
+                                tint = Color.White,
+                                modifier = Modifier.size(12.dp)
+                            )
+                        }
+                    }
+                }
 
                 Column(
                     modifier = Modifier.weight(1f),

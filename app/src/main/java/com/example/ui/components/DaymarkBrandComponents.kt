@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.model.BackdropPreset
+import com.example.model.BackgroundTransform
 import com.example.model.ComputedCountdown
 import com.example.model.DesignStyle
 import com.example.model.WallpaperFont
@@ -189,6 +190,7 @@ fun WallpaperMiniPreview(
     showProgressBar: Boolean,
     isUppercase: Boolean,
     modifier: Modifier = Modifier,
+    backgroundTransform: BackgroundTransform = BackgroundTransform(),
     aspectRatio: Float = 9f / 15.5f,
     cornerRadius: Dp = 18.dp
 ) {
@@ -205,6 +207,7 @@ fun WallpaperMiniPreview(
         WallpaperPresetBackground(
             preset = preset,
             customPhotoPath = customPhotoPath,
+            backgroundTransform = backgroundTransform,
             modifier = Modifier.fillMaxSize()
         )
 
