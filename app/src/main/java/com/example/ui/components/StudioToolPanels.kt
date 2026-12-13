@@ -36,7 +36,9 @@ import androidx.compose.material.icons.automirrored.rounded.FormatAlignLeft
 import androidx.compose.material.icons.automirrored.rounded.FormatAlignRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bedtime
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -1436,8 +1438,12 @@ fun ScheduleEditorPanel(
     config: WallpaperConfig,
     nextMidnightIn: String,
     isApplying: Boolean,
+    canScheduleExactAlarms: Boolean,
+    isIgnoringBatteryOptimizations: Boolean,
     onTargetChange: (WallpaperTarget) -> Unit,
     onDailyAutoUpdateChange: (Boolean) -> Unit,
+    onOpenExactAlarmSettings: () -> Unit,
+    onOpenBatterySettings: () -> Unit,
     onApplyNow: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1603,6 +1609,56 @@ fun ScheduleEditorPanel(
             }
         }
 
+        if (config.dailyAutoUpdate) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(
+                    1.dp,
+                    if (!canScheduleExactAlarms || !isIgnoringBatteryOptimizations) {
+                        MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant
+                    }
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.section_midnight_reliability),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = stringResource(R.string.subtitle_midnight_reliability),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    ReliabilityActionRow(
+                        icon = Icons.Rounded.Alarm,
+                        title = stringResource(R.string.label_exact_midnight_alarm),
+                        isReady = canScheduleExactAlarms,
+                        readyLabel = stringResource(R.string.status_enabled),
+                        actionLabel = stringResource(R.string.action_allow),
+                        onActionClick = onOpenExactAlarmSettings,
+                        testTag = "schedule_exact_alarm_button"
+                    )
+                    ReliabilityActionRow(
+                        icon = Icons.Rounded.BatteryChargingFull,
+                        title = stringResource(R.string.label_unrestricted_battery),
+                        isReady = isIgnoringBatteryOptimizations,
+                        readyLabel = stringResource(R.string.status_unrestricted),
+                        actionLabel = stringResource(R.string.action_battery_settings),
+                        onActionClick = onOpenBatterySettings,
+                        testTag = "schedule_battery_settings_button"
+                    )
+                }
+            }
+        }
+
         // Primary Set Wallpaper CTA
         Button(
             onClick = onApplyNow,
@@ -1633,6 +1689,82 @@ fun ScheduleEditorPanel(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(stringResource(R.string.action_apply_now), fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReliabilityActionRow(
+    icon: ImageVector,
+    title: String,
+    isReady: Boolean,
+    readyLabel: String,
+    actionLabel: String,
+    onActionClick: () -> Unit,
+    testTag: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (isReady) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(18.dp)
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (isReady) {
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.6f)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Text(
+                        text = readyLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        } else {
+            OutlinedButton(
+                onClick = onActionClick,
+                shape = RoundedCornerShape(999.dp),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                modifier = Modifier
+                    .height(32.dp)
+                    .testTag(testTag)
+            ) {
+                Text(
+                    text = actionLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    softWrap = false
+                )
             }
         }
     }

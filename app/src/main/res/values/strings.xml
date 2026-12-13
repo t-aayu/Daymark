@@ -93,6 +93,14 @@
     <string name="label_never_updated">Not applied yet</string>
     <string name="action_apply_now">Set Wallpaper Now</string>
     <string name="action_run_midnight_now">Test Midnight Update</string>
+    <string name="section_midnight_reliability">Midnight Reliability</string>
+    <string name="subtitle_midnight_reliability">Allow exact alarms and unrestricted battery so Android does not delay 12:00 AM updates while asleep.</string>
+    <string name="label_exact_midnight_alarm">Exact 12:00 AM alarm</string>
+    <string name="label_unrestricted_battery">Unrestricted battery</string>
+    <string name="status_enabled">Enabled</string>
+    <string name="status_unrestricted">Unrestricted</string>
+    <string name="action_allow">Allow</string>
+    <string name="action_battery_settings">Settings</string>
 
     <!-- Feedback messages -->
     <string name="msg_wallpaper_applied_home">Home screen wallpaper updated</string>
@@ -178,7 +186,7 @@
     <string name="about_app_version">Daymark · Version 2.1.0</string>
     <string name="about_app_description">Daily midnight countdown wallpaper studio with custom photo backgrounds, bundled typography, and intuitive two-finger gesture editing.</string>
     <string name="privacy_title">Privacy &amp; On-Device Storage</string>
-    <string name="privacy_body">Daymark works 100% locally on your device. Your countdown events, preferences, and chosen background photos are stored privately on-device using Room and DataStore—never uploaded, tracked, or shared. Photos are selected via the zero-permission Android Photo Picker, and only SET_WALLPAPER and RECEIVE_BOOT_COMPLETED are used to refresh your wallpaper at midnight.</string>
+    <string name="privacy_body">Daymark works 100% locally on your device. Your countdown events, preferences, and chosen background photos are stored privately on-device using Room and DataStore—never uploaded, tracked, or shared. Photos are selected via the zero-permission Android Photo Picker, and only wallpaper, boot, wake-lock, and optional exact-alarm permissions are used to refresh your wallpaper reliably at midnight.</string>
 
     <!-- Primary Navigation -->
     <string name="nav_dashboard">Countdown</string>

@@ -74,6 +74,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -95,12 +96,16 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
 import com.example.model.EditableLayer
 import com.example.model.EpochDayUtil
 import com.example.model.WallpaperTarget
+import com.example.scheduler.MidnightScheduler
 import com.example.ui.components.AiAppLauncherSheet
 import com.example.ui.components.ApplyWallpaperTargetSheet
 import com.example.ui.components.DaymarkBrandBadge
@@ -177,6 +182,28 @@ fun DaymarkStudioScreen(
 
     val launchFilePicker: () -> Unit = {
         filePickerLauncher.launch(arrayOf("image/*"))
+    }
+
+    val openExactAlarmSettings: () -> Unit = {
+        MidnightScheduler.createExactAlarmSettingsIntent(context)?.let { intent ->
+            runCatching { context.startActivity(intent) }
+        }
+    }
+
+    val openBatterySettings: () -> Unit = {
+        val intent = MidnightScheduler.createBatteryOptimizationSettingsIntent(context)
+        runCatching { context.startActivity(intent) }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.onAppResumed()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     LaunchedEffect(uiState.snackbarMessage) {
@@ -293,6 +320,10 @@ fun DaymarkStudioScreen(
                 config = uiState.config,
                 nextMidnightIn = uiState.nextMidnightIn,
                 isApplyingWallpaper = uiState.isApplyingWallpaper,
+                canScheduleExactAlarms = uiState.canScheduleExactAlarms,
+                isIgnoringBatteryOptimizations = uiState.isIgnoringBatteryOptimizations,
+                onOpenExactAlarmSettings = openExactAlarmSettings,
+                onOpenBatterySettings = openBatterySettings,
                 onSetPaused = viewModel::requestSetWallpaperUpdatesPaused,
                 onSelectThemeMode = viewModel::selectThemeMode,
                 onSelectAccent = viewModel::selectAppAccent,
@@ -362,7 +393,9 @@ fun DaymarkStudioScreen(
                                             viewModel = viewModel,
                                             onPickPhoto = launchPhotoPicker,
                                             onBrowseFiles = launchFilePicker,
-                                            onOpenAiAppLauncher = openAiLauncher
+                                            onOpenAiAppLauncher = openAiLauncher,
+                                            onOpenExactAlarmSettings = openExactAlarmSettings,
+                                            onOpenBatterySettings = openBatterySettings
                                         )
                                     } else {
                                         CompactStudioContent(
@@ -371,7 +404,9 @@ fun DaymarkStudioScreen(
                                             isImeVisible = isImeVisible,
                                             onPickPhoto = launchPhotoPicker,
                                             onBrowseFiles = launchFilePicker,
-                                            onOpenAiAppLauncher = openAiLauncher
+                                            onOpenAiAppLauncher = openAiLauncher,
+                                            onOpenExactAlarmSettings = openExactAlarmSettings,
+                                            onOpenBatterySettings = openBatterySettings
                                         )
                                     }
                                 }
@@ -602,7 +637,9 @@ private fun CompactStudioContent(
     isImeVisible: Boolean,
     onPickPhoto: () -> Unit,
     onBrowseFiles: () -> Unit,
-    onOpenAiAppLauncher: () -> Unit
+    onOpenAiAppLauncher: () -> Unit,
+    onOpenExactAlarmSettings: () -> Unit,
+    onOpenBatterySettings: () -> Unit
 ) {
     val isInspectorOpen = uiState.activeTab != null && !uiState.isCleanPreview
     val brand = LocalDaymarkBrandColors.current
@@ -684,7 +721,9 @@ private fun CompactStudioContent(
                             viewModel = viewModel,
                             onPickPhoto = onPickPhoto,
                             onBrowseFiles = onBrowseFiles,
-                            onOpenAiAppLauncher = onOpenAiAppLauncher
+                            onOpenAiAppLauncher = onOpenAiAppLauncher,
+                            onOpenExactAlarmSettings = onOpenExactAlarmSettings,
+                            onOpenBatterySettings = onOpenBatterySettings
                         )
                     }
                 }
@@ -699,7 +738,9 @@ private fun WideStudioContent(
     viewModel: DaymarkViewModel,
     onPickPhoto: () -> Unit,
     onBrowseFiles: () -> Unit,
-    onOpenAiAppLauncher: () -> Unit
+    onOpenAiAppLauncher: () -> Unit,
+    onOpenExactAlarmSettings: () -> Unit,
+    onOpenBatterySettings: () -> Unit
 ) {
     val brand = LocalDaymarkBrandColors.current
     Row(
@@ -756,6 +797,8 @@ private fun WideStudioContent(
                     onPickPhoto = onPickPhoto,
                     onBrowseFiles = onBrowseFiles,
                     onOpenAiAppLauncher = onOpenAiAppLauncher,
+                    onOpenExactAlarmSettings = onOpenExactAlarmSettings,
+                    onOpenBatterySettings = onOpenBatterySettings,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -1077,6 +1120,8 @@ private fun StudioInspectorContent(
     onPickPhoto: () -> Unit,
     onBrowseFiles: () -> Unit,
     onOpenAiAppLauncher: () -> Unit,
+    onOpenExactAlarmSettings: () -> Unit,
+    onOpenBatterySettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     when (tab) {
@@ -1138,8 +1183,12 @@ private fun StudioInspectorContent(
             config = uiState.config,
             nextMidnightIn = uiState.nextMidnightIn,
             isApplying = uiState.isApplyingWallpaper,
+            canScheduleExactAlarms = uiState.canScheduleExactAlarms,
+            isIgnoringBatteryOptimizations = uiState.isIgnoringBatteryOptimizations,
             onTargetChange = viewModel::selectWallpaperTarget,
             onDailyAutoUpdateChange = viewModel::requestSetDailyAutoUpdate,
+            onOpenExactAlarmSettings = onOpenExactAlarmSettings,
+            onOpenBatterySettings = onOpenBatterySettings,
             onApplyNow = viewModel::requestApplyWallpaperNow,
             modifier = modifier
         )

@@ -28,6 +28,8 @@ import com.example.model.WallpaperTarget
 import com.example.model.WallpaperTemplate
 import com.example.render.WallpaperRenderer
 import com.example.scheduler.MidnightScheduler
+import com.example.scheduler.MidnightUpdateOutcome
+import com.example.scheduler.MidnightUpdateRunner
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -90,6 +92,8 @@ data class DaymarkUiState(
     val isImportingPhoto: Boolean = false,
     val activeDatePicker: ActiveDatePicker = ActiveDatePicker.NONE,
     val nextMidnightIn: String = EpochDayUtil.formatTimeUntilMidnight(),
+    val canScheduleExactAlarms: Boolean = true,
+    val isIgnoringBatteryOptimizations: Boolean = true,
     val snackbarMessage: String? = null
 )
 
@@ -176,23 +180,26 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
                     todayEpochDay = today,
                     isLoaded = true,
                     editingScreen = initialEditingScreen,
+                    canScheduleExactAlarms = MidnightScheduler.canScheduleExactAlarms(appContext),
+                    isIgnoringBatteryOptimizations = MidnightScheduler.isIgnoringBatteryOptimizations(appContext),
                     selectedLayer = if (syncedConfig.linkElements) EditableLayer.LINKED else EditableLayer.COUNT
                 )
             }
 
             if (syncedConfig.dailyAutoUpdate) {
                 MidnightScheduler.scheduleNextMidnight(appContext)
-                if (syncedConfig.lastAppliedEpochDay in 0 until today) {
-                    WallpaperRenderer.applyWallpaper(appContext, syncedConfig)
-                }
+                syncWallpaperIfDateRolledOver()
             }
         }
 
         // Keep live HH:MM:SS midnight countdown & current calendar day ticking every second
         viewModelScope.launch {
+            var lastObservedEpochDay = EpochDayUtil.todayEpochDay()
             while (true) {
                 val snapshot = EpochDayUtil.currentMidnightSnapshot()
                 val today = EpochDayUtil.todayEpochDay()
+                val rolledOver = today > lastObservedEpochDay
+                lastObservedEpochDay = today
                 _uiState.update {
                     it.copy(
                         todayEpochDay = today,
@@ -200,7 +207,50 @@ class DaymarkViewModel(application: Application) : AndroidViewModel(application)
                         nextMidnightIn = snapshot.shortRemainingLabel
                     )
                 }
+                if (rolledOver && _uiState.value.isLoaded && _uiState.value.config.dailyAutoUpdate) {
+                    syncWallpaperIfDateRolledOver()
+                }
                 delay(1_000L)
+            }
+        }
+    }
+
+    /**
+     * Called when the activity returns to the foreground (e.g., morning unlock or returning from
+     * Android exact-alarm / battery settings). Refreshes reliability indicators, ensures the
+     * triple-layered midnight schedule is armed, and catches up if the day rolled over overnight.
+     */
+    fun onAppResumed() {
+        val exactAllowed = MidnightScheduler.canScheduleExactAlarms(appContext)
+        val batteryUnrestricted = MidnightScheduler.isIgnoringBatteryOptimizations(appContext)
+        val today = EpochDayUtil.todayEpochDay()
+        _uiState.update {
+            it.copy(
+                todayEpochDay = today,
+                canScheduleExactAlarms = exactAllowed,
+                isIgnoringBatteryOptimizations = batteryUnrestricted
+            )
+        }
+        val state = _uiState.value
+        if (state.isLoaded && state.config.dailyAutoUpdate) {
+            MidnightScheduler.scheduleNextMidnight(appContext)
+            syncWallpaperIfDateRolledOver()
+        }
+    }
+
+    private fun syncWallpaperIfDateRolledOver() {
+        viewModelScope.launch {
+            val outcome = MidnightUpdateRunner.runIfDue(appContext, force = false)
+            if (outcome is MidnightUpdateOutcome.Updated) {
+                _uiState.update {
+                    it.copy(
+                        todayEpochDay = outcome.epochDay,
+                        config = it.config.copy(
+                            lastAppliedTimestampMs = outcome.timestampMs,
+                            lastAppliedEpochDay = outcome.epochDay
+                        )
+                    )
+                }
             }
         }
     }

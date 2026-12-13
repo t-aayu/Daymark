@@ -1,11 +1,9 @@
 package com.example.scheduler
 
+import android.app.AlarmManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import com.example.data.WallpaperRepository
-import com.example.model.EpochDayUtil
-import com.example.render.WallpaperRenderer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -13,7 +11,8 @@ import kotlinx.coroutines.launch
 
 /**
  * Restores the daily 12:00 AM wallpaper schedule after device reboot, app update,
- * or system date/timezone changes, and catches up immediately if the day already rolled over.
+ * system date/timezone changes, or exact-alarm permission changes, and catches up
+ * immediately if the calendar day has already rolled over.
  */
 class BootCompletedReceiver : BroadcastReceiver() {
 
@@ -24,7 +23,8 @@ class BootCompletedReceiver : BroadcastReceiver() {
             Intent.ACTION_MY_PACKAGE_REPLACED,
             Intent.ACTION_TIME_CHANGED,
             Intent.ACTION_TIMEZONE_CHANGED,
-            Intent.ACTION_DATE_CHANGED
+            Intent.ACTION_DATE_CHANGED,
+            AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED
         )
         if (action !in handledActions) return
 
@@ -33,14 +33,9 @@ class BootCompletedReceiver : BroadcastReceiver() {
 
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             try {
-                val repo = WallpaperRepository(appContext)
-                val config = repo.getConfigOnce()
-                if (config.dailyAutoUpdate) {
-                    MidnightScheduler.scheduleNextMidnight(appContext)
-                    val today = EpochDayUtil.todayEpochDay()
-                    if (config.lastAppliedEpochDay in 0 until today) {
-                        WallpaperRenderer.applyWallpaper(appContext, config)
-                    }
+                val outcome = MidnightUpdateRunner.runIfDue(appContext)
+                if (outcome is MidnightUpdateOutcome.Failed) {
+                    MidnightScheduler.scheduleImmediateRetryJob(appContext)
                 }
             } finally {
                 pendingResult.finish()

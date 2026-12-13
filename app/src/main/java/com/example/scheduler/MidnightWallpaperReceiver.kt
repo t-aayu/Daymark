@@ -3,8 +3,6 @@ package com.example.scheduler
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import com.example.data.WallpaperRepository
-import com.example.render.WallpaperRenderer
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -18,11 +16,9 @@ class MidnightWallpaperReceiver : BroadcastReceiver() {
 
         CoroutineScope(SupervisorJob() + Dispatchers.Default).launch {
             try {
-                val repo = WallpaperRepository(appContext)
-                val config = repo.getConfigOnce()
-                if (config.dailyAutoUpdate) {
-                    WallpaperRenderer.applyWallpaper(appContext, config)
-                    MidnightScheduler.scheduleNextMidnight(appContext)
+                val outcome = MidnightUpdateRunner.runIfDue(appContext)
+                if (outcome is MidnightUpdateOutcome.Failed) {
+                    MidnightScheduler.scheduleImmediateRetryJob(appContext)
                 }
             } finally {
                 pendingResult.finish()
